@@ -2,24 +2,25 @@
   "tiers": {
     "fast": {
       "antigravity": "gemini-4-hydrogen-medium",
-      "codex": "gpt-5.1-codex-mini",
-      "gemini": "gemini-2.5-flash"
+      "codex": "gpt-6.2-sol",
+      "gemini": "gemini-2.5-flash",
+      "claude": "claude-haiku-5-5"
     },
     "balanced": {
       "antigravity": "gemini-4-carbon-medium",
-      "codex": "gpt-5.3-codex",
+      "codex": "gpt-6.2-sol",
       "gemini": "gemini-2.5-pro",
       "claude": "claude-sonnet-5-5"
     },
     "deep": {
       "antigravity": "gemini-4-neon-high",
-      "codex": "gpt-5.3-codex",
+      "codex": "gpt-6.2-sol",
       "gemini": "gemini-2.5-pro",
       "claude": "claude-opus-5-5"
     },
     "review-xvendor": {
       "antigravity": "gemini-4-neon-high",
-      "codex": "gpt-5.3-codex",
+      "codex": "gpt-6.2-sol",
       "gemini": "gemini-2.5-pro",
       "claude": "claude-opus-5-5"
     }

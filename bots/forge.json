@@ -1,7 +1,7 @@
 {
   "name": "forge",
   "role": "Builder; code, tests, Python analysis, and frontend for one Fishbone job.",
-  "agent": "codex",
+  "agent": "claude",
   "model": "balanced",
   "tools": {
     "allow": [

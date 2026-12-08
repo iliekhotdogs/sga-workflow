@@ -395,12 +395,14 @@ class TestV6Wave(unittest.TestCase):
         )
         self.assertEqual(self.calls(), [])
 
-    def test_atlas_worker_defaults_to_codex(self):
+    def test_atlas_worker_defaults_to_opus_medium(self):
         result = self.atlas("run", "Coordinate this job", "--workspace", str(self.repo),
                             "--worktree", f"path:{self.repo}", "--mode", "worker")
         self.assertEqual(result.returncode, 0, result.stderr)
         worker, = self.calls()
-        self.assertEqual(worker[worker.index("--agent") + 1], "codex")
+        self.assertEqual(worker[worker.index("--agent") + 1], "claude")
+        self.assertEqual(worker[worker.index("--model") + 1], "claude-opus-5-5")
+        self.assertEqual(worker[worker.index("--effort") + 1], "medium")
 
     def test_wave_gauge_review_of_gemini_override_uses_codex(self):
         board_path = self.project / "FISHBONE.json"

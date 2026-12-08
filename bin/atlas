@@ -2555,8 +2555,10 @@ def cmd_invoke(args) -> int:
         return 0
 
     model = None
-    if args.agent == "antigravity":
-        tier = bots.load_all_bots(KIT_ROOT)["atlas"]["model"]
+    atlas_prof = bots.load_all_bots(KIT_ROOT)["atlas"]
+    args.agent = args.agent or atlas_prof["agent"]
+    if args.agent in ("antigravity", "claude"):
+        tier = atlas_prof["model"]
         model = bots.resolve_model(bots.load_models(KIT_ROOT), tier, args.agent)
         if not model:
             print(f"ERROR: Model tier '{tier}' is not mapped for agent '{args.agent}' in models.yaml", file=sys.stderr)
@@ -2599,6 +2601,8 @@ def cmd_invoke(args) -> int:
 
     if model:
         cmd.extend(["--model", model])
+        if args.agent == "claude" and atlas_prof.get("effort"):
+            cmd.extend(["--effort", atlas_prof["effort"]])
 
     res = run_cmd(cmd)
     wall_s = time.monotonic() - t0
@@ -2940,7 +2944,7 @@ def main() -> int:
     p_run.add_argument("--workspace", default=".", help="Target workspace directory")
     p_run.add_argument("--worktree", help="Explicit Orca worktree selector")
     p_run.add_argument("--project", help="Explicit project ID to resume or target")
-    p_run.add_argument("--agent", default="codex", help="Orca agent ID (default: codex)")
+    p_run.add_argument("--agent", default=None, help="Orca agent ID (default: agent in bots/atlas.json)")
     p_run.add_argument("--workflow", default="auto", choices=["auto", "small", "focused", "big", "start", "resume", "execute", "coordinate", "review"])
     p_run.add_argument("--mode", default="launch", choices=["launch", "worker"])
     p_run.add_argument("--surface", choices=["chat", "terminal"])

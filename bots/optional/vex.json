@@ -1,7 +1,7 @@
 {
   "name": "vex",
   "role": "Adversarial red-team reviewer; writes qa/REDTEAM-*.md only.",
-  "agent": "antigravity",
+  "agent": "claude",
   "model": "deep",
   "fresh_context": true,
   "tools": {

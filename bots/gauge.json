@@ -1,7 +1,7 @@
 {
   "name": "gauge",
   "role": "Fresh-context reviewer; plan check, stuck-job diagnosis, and final delta review.",
-  "agent": "antigravity",
+  "agent": "codex",
   "model": "review-xvendor",
   "fresh_context": true,
   "tools": {
