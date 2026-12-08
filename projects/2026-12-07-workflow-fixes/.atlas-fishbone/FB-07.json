@@ -3,10 +3,10 @@
     "AC-09": "AC-09: The full test suite passes on feat/workflow-fixes and a one-page before/after impact summary exists."
   },
   "files": {
-    "FINAL_DELIVERABLE/before-after.md": "72f55665a572e21bf41cb82d73802204c2eda05895d2973e77a8b8a5301f51e3",
+    "FINAL_DELIVERABLE/before-after.md": "d15a7e8bd08e0337fd6e79f1bd4be0246b03af22124a75be088c5b44d97fa628",
     "handoffs/HANDOFF-FB-07.md": "e166f0866f67444cd5c1db0facf73a02ea49d89f36d3140496384afbf3dd9246",
     "repo:templates/WORK-ORDER.md": "383ddf76a86aac54d4775debe24d0f1ed20e0722606cf2dba99b10fec59f1c7b",
-    "verification/evidence/FB-07.md": "6065f0c48dde222ab21e7c80ab9237de5565a357c751f10eabe29cfba7057b21"
+    "verification/evidence/FB-07.md": "4ea2229bb7f9bde0c9fa01ee5872cf2d9d11895363c2e59f7ca25fe3729eed2e"
   },
   "job": {
     "ac": [
@@ -26,7 +26,7 @@
     "title": "One-page before/after summary"
   },
   "prerequisites": {
-    "FB-03": "f8561a93e9ad96cbc97a192c0de6134fdcb4d31ab63c2e39cec8e75e41d3bf4d",
+    "FB-03": "ff1a39bcca9dafa57831471bcd9c02e7fa9958f64c3bd153b4ca76d9ad91757d",
     "FB-04": "9e8ac170e55e19871d9e0646cf2c0c0c2566554d2d253c344c5f0fbdce864961"
   }
 }
