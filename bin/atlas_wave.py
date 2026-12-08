@@ -6,11 +6,14 @@ import re
 import socket
 import subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
 import atlas_bots as bots
 import atlas_fishbone as fishbone
+import atlas_handoff_fix as handoff_fix
+import atlas_vendors
 from atlas_io import atomic_write_text, fault, file_lock
 
 MAX_WAVE = 4
@@ -156,8 +159,11 @@ def installed_agents(orca):
         return None
 
 
-def plan_vendors(kit_root, installed):
-    """P3-R1: reserve one vendor for review at planning time. No model is launched to probe."""
+def plan_vendors(kit_root, installed, jobs=None):
+    """P3-R1: reserve one vendor for review at planning time. No model is launched to probe.
+
+    `jobs` are the board's jobs; without them every author role is assumed to write.
+    """
     profiles = bots.load_all_bots(kit_root, include_optional=True)
     tier = bots.load_models(kit_root).get("tiers", {}).get("review-xvendor", {})
     # codex runs without --model, so it needs no tier entry.
@@ -166,7 +172,13 @@ def plan_vendors(kit_root, installed):
     vendors = {AGENT_VENDORS[agent] for agent in pool}
     authors = {role: prof.get("agent") or "antigravity" for role, prof in sorted(profiles.items())
                if role not in {"gauge", "atlas"}}
-    author_vendors = {AGENT_VENDORS.get(agent) for agent in authors.values()}
+    planned, pinned = list(authors.values()), set()
+    if jobs is not None:
+        writers = [(str(job.get("owner", "")).strip().lower(), job.get("agent")) for job in jobs]
+        writers = [(role, agent) for role, agent in writers if role not in {"gauge", "atlas"}]
+        planned = [agent or authors.get(role) or "antigravity" for role, agent in writers]
+        pinned = {model_vendor(agent) for _role, agent in writers if agent}
+    author_vendors = {model_vendor(agent) for agent in planned}
     gauge = (profiles.get("gauge") or {}).get("agent") or "antigravity"
 
     def pick(agent):
@@ -179,10 +191,13 @@ def plan_vendors(kit_root, installed):
     if gauge in pool and AGENT_VENDORS[gauge] not in author_vendors:
         reviewer = pick(gauge)
     else:
-        spare = next((a for a in REVIEWER_ORDER if a in pool and AGENT_VENDORS[a] not in author_vendors), None)
+        # Listed agents first; the other installed ones still beat asking the owner.
+        order = [*atlas_vendors.load_fallback(kit_root), *REVIEWER_ORDER]
+        spare = atlas_vendors.next_review_agent(order, author_vendors, set(order) - pool,
+                                                lambda agent: model_vendor(agent, tier.get(agent)))
         if spare:
             reviewer = pick(spare)
-        elif len(vendors) == 2 and AGENT_VENDORS.get(gauge) in vendors:
+        elif len(vendors) == 2 and AGENT_VENDORS.get(gauge) in vendors - pinned:
             builder = first(next(v for v in vendors if v != AGENT_VENDORS[gauge]))
             authors = {role: builder for role in authors}
             reviewer = pick(first(AGENT_VENDORS[gauge]))
@@ -337,7 +352,10 @@ def plan_wave(project: Path, kit_root: Path, only=None, started=None, retries=No
                                  "--base-branch", base, "--name", job.lower()]
         else:
             start["isolated"] = False
-            start["base_sha"] = None
+            try:  # the shared job's commits are the ones after this that carry its Atlas-Job trailer
+                start["base_sha"] = git(repo, "rev-parse", "--verify", "-q", "HEAD")
+            except subprocess.CalledProcessError:
+                start["base_sha"] = None
             start["worktree"] = ["--worktree", f"path:{repo}"]
     return starts, skipped
 
@@ -525,6 +543,24 @@ def _native_worktree_id(payload):
             or (payload.get("terminalResource") or {}).get("worktreeId"))
 
 
+def _start_time(native):
+    return native.get("dispatchedAt") or native.get("createdAt") or ""
+
+
+def _record_report(project, entry, dispatch, before=None):
+    """A3: pin the report bytes to the attempt that settled them; the first record wins.
+
+    `before` (a successor's start time, UTC) limits the record to bytes written before that attempt.
+    """
+    hashes = dict(entry.get("report_sha256") or {})
+    if entry.get("report") and dispatch not in hashes:
+        report = fishbone.local_path(project, entry["report"])
+        if report.is_file() and (before is None or before and datetime.fromtimestamp(
+                report.stat().st_mtime, timezone.utc).strftime("%Y-%m-%d %H:%M:%S") < before):
+            hashes[dispatch] = hashlib.sha256(report.read_bytes()).hexdigest()
+            entry["report_sha256"] = hashes
+
+
 def recover_dispatch(orca, project, job, entry):
     """Resolve an attempt using bound IDs or the unique native task title."""
     run, task, dispatch = (entry.get(field) for field in ("run_id", "task_id", "dispatch"))
@@ -577,6 +613,7 @@ def recover_dispatch(orca, project, job, entry):
         raise ValueError(f"no exact task in {run} for {title or job} (request {request_state})")
     row = candidates[0]
     latest = row.get("dispatch_id")
+    chosen = None
     if not latest:
         # Orca clears the task's current dispatch pointer when it settles. Inspect retained attempts.
         retired = set(entry.get("previous_dispatches", []))
@@ -584,8 +621,31 @@ def recover_dispatch(orca, project, job, entry):
                    if worker.get("taskId") == row.get("id") and worker.get("runId") == run
                    and worker.get("dispatchId") and worker["dispatchId"] not in retired}
         if len(matches) > 1:
-            raise ValueError(f"ambiguous dispatch lookup for task {row.get('id')} in {run}")
-        latest = next(iter(matches), None)
+            starts = {}
+            for match in matches:
+                seen = read_orca(orca, "worker-show", "--dispatch", match).get("dispatch") or {}
+                if (seen.get("id"), seen.get("runId"), seen.get("taskId")) == (match, run, row.get("id")):
+                    starts[match] = _start_time(seen)
+            newest = [match for match, at in starts.items() if at == max(starts.values())]
+            if len(starts) != len(matches) or not all(starts.values()) or len(newest) != 1:
+                raise ValueError(f"ambiguous dispatch lookup for task {row.get('id')} in {run}")
+            latest = newest[0]
+            chosen = {"dispatch": latest, "reason": f"newest start time of {len(matches)} settled attempts"}
+        else:
+            latest = next(iter(matches), None)
+    lineage = {}
+    if (row.get("run_id") == run and (not task or row.get("id") == task) and dispatch and latest
+            and latest != dispatch):
+        # A3: a native `worker-start --retry-of` outside Atlas must name the recorded attempt.
+        successor = read_orca(orca, "worker-show", "--dispatch", latest)
+        native = successor.get("dispatch") or {}
+        if (native.get("id"), native.get("runId"), native.get("taskId"),
+                native.get("retryOfDispatchId")) == (latest, run, row["id"], dispatch):
+            _record_report(project, entry, dispatch, before=_start_time(native))
+            lineage = {"previous_dispatches": [*entry.get("previous_dispatches", []), dispatch],
+                       "completion_message": None, "report_digest": None, "verdict": None}
+            entry.update(lineage)
+            dispatch, observation = latest, successor
     if (row.get("run_id") != run or not row.get("id") or task and row["id"] != task
             or dispatch and latest != dispatch):
         raise ValueError(f"stale or conflicting native identity in {run} (recorded {dispatch}, current {latest})")
@@ -605,13 +665,20 @@ def recover_dispatch(orca, project, job, entry):
         "outcome": projection.get("outcome"),
         "liveness": (projection.get("liveness") or {}).get("verdict"),
         "assignee": native.get("assigneeHandle"),
+        **lineage,
     }
+    if chosen:
+        recovered["chosen_dispatch"] = chosen
+    if native.get("status") in {"completed", "failed"}:
+        _record_report(project, entry, latest)
+    if entry.get("report_sha256"):
+        recovered["report_sha256"] = entry["report_sha256"]
     wt_path = _extract_worktree_path(observation)
     wt_id = _native_worktree_id(observation)
     if wt_id:
         recovered["worktree_id"] = wt_id
     for key in ("worktree_path", "worktree_id"):
-        if entry.get(key) and recovered.get(key) and entry[key] != recovered[key]:
+        if not lineage and entry.get(key) and recovered.get(key) and entry[key] != recovered[key]:
             raise ValueError(f"{job}: recorded worker {key} changed")
     if wt_path:
         recovered["worktree_path"] = wt_path
@@ -822,9 +889,15 @@ def run_wave(project, kit_root, orca, only=None, retry=False, dry_run=False, ite
                     entry["prior_evidence"] = hashlib.sha256(evidence.read_bytes()).hexdigest()
             if item is not None:
                 entry["item"] = item
+            if old.get("previous_dispatches"):
+                entry["previous_dispatches"] = old["previous_dispatches"]
             if old.get("dispatch"):
                 entry.update(task_id=old["task_id"], retry_of=old["dispatch"], title=old.get("title"),
                              previous_dispatches=[*old.get("previous_dispatches", []), old["dispatch"]])
+                # Anything in the report now was written by the attempt being retired.
+                _record_report(project, old, old["dispatch"])
+            if old.get("report_sha256"):
+                entry["report_sha256"] = old["report_sha256"]
             if not start.get("review_binding"):
                 digest = order_digest(project, job)
                 launches, failures = retry_counts(project, job, old) if old else (0, 0)
@@ -970,6 +1043,7 @@ def integrate_job(project: Path, job_id: str, orca: str, verify_handoff, ref=Non
         if ref and not isolated:
             raise ValueError("An explicit ref requires an isolated worker attempt")
         integ = dict(entry.get("integration") or {})
+        job = rows[job_id]
         if isolated:
             # 2. Pin worker commit and verify base_sha ancestry before touching Git (R2.2, R4).
             worker_sha = _resolve_worker_commit(repo, entry, ref=ref)
@@ -980,30 +1054,34 @@ def integrate_job(project: Path, job_id: str, orca: str, verify_handoff, ref=Non
                 raise ValueError(
                     f"{job_id}: worker commit {worker_sha[:12]} does not descend from pinned base {base_sha[:12]}"
                 )
-            if not _is_ancestor(repo, worker_sha, "HEAD"):
+            pending = not _is_ancestor(repo, worker_sha, "HEAD")
+            if pending:
                 wt = worker_worktree(repo, entry)
                 if git(wt, "rev-parse", "HEAD") != worker_sha or git(wt, "status", "--porcelain"):
                     raise ValueError(f"{job_id}: worker checkout differs from its committed output")
-                worker_project = wt / project.relative_to(repo)
-                proof = fishbone.verification_proof(worker_project, job_id, verify_handoff,
-                                                     native["dispatch"], state=state)
-                if entry.get("prior_evidence") == proof["files"][fishbone.evidence_path(job_id)]:
-                    raise ValueError(f"{job_id}: refresh evidence from the recorded attempt")
-                evidence = (worker_project / fishbone.evidence_path(job_id)).relative_to(wt).as_posix()
-                if not git(wt, "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", worker_sha, "--", evidence):
-                    raise ValueError(f"{job_id}: worker commit did not refresh its check evidence")
+                # Freshness and scope are judged on the worker's own commits, before any repair.
+                committed = _committed_paths(repo, base_sha, worker_sha)
+                fix = _checked_fix(wt / project.relative_to(repo), repo, project, job, job_id,
+                                   entry, committed)
             if integ.get("state") not in {"merged", "closed"}:
                 integ.update(state="pinned", worker_sha=worker_sha)
                 entry["integration"] = integ
                 save()
 
             # 3. Merge exact SHA idempotently (R2.3).
-            if _is_ancestor(repo, worker_sha, "HEAD"):
+            if not pending:
                 integ.setdefault("merged_by", "already-ancestor")
                 integ["state"] = "merged"
                 integ["worker_sha"] = worker_sha
                 entry["integration"] = integ
                 save()
+                # A hand-resolved merge still gets its format repairs.
+                fix = _checked_fix(project, repo, project, job, job_id, entry)
+                if fix.fixes:
+                    _persist_fix(project, job_id, fix, verify_handoff, native["dispatch"], state)
+                    paths = [(project / name).relative_to(repo).as_posix() for name in
+                             (fishbone.handoff_path(job_id), fishbone.evidence_path(job_id))]
+                    git(repo, "commit", "-q", "-m", f"atlas: {job_id} auto-fixes", "--", *paths)
             else:
                 excludes = _atlas_excludes(repo, project)
                 if _z(git(repo, "diff", "--cached", "--name-only", "-z", "--", ".", *excludes)):
@@ -1013,7 +1091,14 @@ def integrate_job(project: Path, job_id: str, orca: str, verify_handoff, ref=Non
                 overlap = sorted(_dirty_paths(repo, excludes) & changed)
                 if overlap:
                     raise ValueError(f"{job_id}: uncommitted changes overlap the merge: {', '.join(overlap)}")
-                git(repo, "merge", "--no-ff", "--no-edit", worker_sha)
+                # A conflict raises here and leaves MERGE_HEAD for the FORGE-MERGE runbook.
+                git(repo, "merge", "--no-ff", "--no-commit", worker_sha)
+                try:
+                    _persist_fix(project, job_id, fix, verify_handoff, native["dispatch"], state)
+                    git(repo, "commit", "-q", "--no-edit")
+                except BaseException:
+                    git(repo, "merge", "--abort")
+                    raise
                 fault("after_git_merge")
                 merge_commit = git(repo, "rev-parse", "HEAD")
                 integ.update(state="merged", worker_sha=worker_sha, merge_commit=merge_commit, merged_by="git-merge")
@@ -1022,7 +1107,10 @@ def integrate_job(project: Path, job_id: str, orca: str, verify_handoff, ref=Non
                 merged = True
 
         if not isolated:
-            _handoff_commit(repo, project, rows[job_id], job_id)
+            committed = _trailer_paths(repo, entry.get("base_sha"), job_id)
+            fix = _checked_fix(project, repo, project, job, job_id, entry, committed)
+            _persist_fix(project, job_id, fix, verify_handoff, native["dispatch"], state, stage=False)
+            _handoff_commit(repo, project, job, job_id, _supporting_media(repo, project, fix.handoff))
 
         # 4. Mechanical Fishbone close (R2.4).
         refreshed = fishbone.inspect(project)
@@ -1052,6 +1140,90 @@ def _z(output):
     return [part for part in output.split("\0") if part]
 
 
+def _committed_paths(repo, base_sha, worker_sha):
+    """Every path the worker's commits touched, including ones a later commit reverted."""
+    net = _z(git(repo, "diff", "--name-only", "--no-renames", "-z", f"HEAD...{worker_sha}"))
+    history = git(repo, "log", "--format=", "--name-only", "--no-renames", "--diff-merges=dense-combined", "-z",
+                  worker_sha, "^HEAD", *([f"^{base_sha}"] if base_sha else []))
+    return set(net) | {path.strip("\n") for path in _z(history) if path.strip("\n")}
+
+
+def _trailer_paths(repo, base_sha, job_id):
+    """A2: paths from this shared job's own commits; None when it made none."""
+    if not base_sha:
+        return None
+    log = git(repo, "log", "--format=%H %(trailers:key=Atlas-Job,valueonly,separator=%x20)", f"{base_sha}..HEAD")
+    own = [line.split()[0] for line in log.splitlines() if job_id in line.split()[1:]]
+    if not own:
+        return None
+    shown = git(repo, "show", "--format=", "--name-only", "--no-renames", "-z", *own)
+    return {path.strip("\n") for path in _z(shown) if path.strip("\n")}
+
+
+def _supporting_media(repo, project, handoff):
+    """A7: repo paths of media listed under Supporting evidence and kept in verification/evidence/."""
+    rel = project.resolve().relative_to(repo).as_posix()
+    rel = "" if rel == "." else rel + "/"
+    text = re.sub(r"<!--[\s\S]*?-->", "", handoff)
+    listed = set()
+    for section in re.findall(r"^## Supporting evidence[^\n]*\n([\s\S]*?)(?=^## |\Z)", text, re.M):
+        for path in re.findall(r"`([^`\n]+)`", section):
+            path = path.strip().removeprefix("repo:").removeprefix("./").removeprefix(rel)
+            if (path.startswith("verification/evidence/") and ".." not in path.split("/")
+                    and path.lower().endswith(handoff_fix.MEDIA)):
+                listed.add(rel + path)
+    return listed
+
+
+def _checked_fix(source, repo, project, job, job_id, entry, committed=None):
+    """Judge the worker's original files in `source`, then return the approved repairs. Writes nothing."""
+    for out in job.get("outputs") or []:
+        path = fishbone.resolve_output_path(source, out)
+        if not path.is_file() or not path.stat().st_size:
+            raise ValueError(f"{job_id}: missing or empty declared output: {out}")
+    handoff = fishbone.local_path(source, fishbone.handoff_path(job_id))
+    evidence = fishbone.local_path(source, fishbone.evidence_path(job_id))
+    if entry.get("prior_evidence") == fishbone.read_digest(evidence):
+        raise ValueError(f"{job_id}: refresh evidence from the recorded attempt")
+    fix = handoff_fix.normalize(handoff.read_bytes().decode("utf-8"), evidence.read_bytes().decode("utf-8"),
+                                list(job.get("outputs") or []), project.name)
+    if fix.rejects:
+        raise ValueError(f"{job_id}: {'; '.join(fix.rejects)}")
+    if committed is None:
+        return fix
+    declared = _declared_paths(repo, project, job, job_id)
+    allowed = set(declared) | _supporting_media(repo, project, fix.handoff)
+    extra = sorted(path for path in committed - allowed
+                   if not any(path.startswith(out + "/") for out in declared))
+    if extra:
+        raise ValueError(f"{job_id}: committed paths outside the declared outputs: {', '.join(extra)}")
+    own = (project.resolve() / fishbone.evidence_path(job_id)).relative_to(repo).as_posix()
+    # A shared worker may still have its refreshed evidence uncommitted.
+    if own not in committed and not (source == project and own in _dirty_paths(repo, _atlas_excludes(repo, project))):
+        raise ValueError(f"{job_id}: worker commit did not refresh its check evidence")
+    return fix
+
+
+def _persist_fix(project, job_id, fix, verify_handoff, attempt, state, stage=True):
+    """Write the repairs, then prove the FINAL files; restore the originals if the proof fails."""
+    files = {fishbone.local_path(project, fishbone.handoff_path(job_id)): fix.handoff,
+             fishbone.local_path(project, fishbone.evidence_path(job_id)):
+                 handoff_fix.append_autofixes(fix.evidence, fix.fixes)}
+    originals = {path: path.read_bytes() for path in files}
+    try:
+        for path, text in files.items():
+            if originals[path] != text.encode("utf-8"):
+                atomic_write_text(path, text)
+                if stage:
+                    git(path.parent, "add", "--", path.name)
+        fishbone.verification_proof(project, job_id, verify_handoff, attempt, state=state)
+    except BaseException:
+        if not stage:  # a staged merge is rolled back whole by `git merge --abort`
+            for path, data in originals.items():
+                path.write_bytes(data)
+        raise
+
+
 def _atlas_excludes(repo, project):
     try:
         proj_rel = project.resolve().relative_to(repo).as_posix()
@@ -1079,12 +1251,12 @@ def _declared_paths(repo, project, job, job_id):
                                        rel + fishbone.report_path(job_id)]
 
 
-def _handoff_commit(repo, project, job, job_id):
+def _handoff_commit(repo, project, job, job_id, media=()):
     """P2-R1: a shared-checkout writer hands off by committing exactly its declared paths."""
     if subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "-q", "HEAD"],
                       capture_output=True).returncode:
         return None  # no commit yet: there is no isolated branch to merge against
-    declared = _declared_paths(repo, project, job, job_id)
+    declared = [*_declared_paths(repo, project, job, job_id), *media]
     dirty = sorted(path for path in _dirty_paths(repo, _atlas_excludes(repo, project))
                    if any(path == d or path.startswith(d + "/") for d in declared))
     if not dirty:
@@ -1177,7 +1349,6 @@ def cancel_run(project, orca, reason=None):
     with file_lock(path):
         run = read_run(project)
         if not run.get("cancel"):
-            from datetime import datetime, timezone
             run["cancel"] = {"at": datetime.now(timezone.utc).isoformat(), "reason": reason}
             write_run(project, run)
         entries = read_ledger(path)

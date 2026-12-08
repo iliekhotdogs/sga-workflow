@@ -122,9 +122,12 @@ class CheckoutTests(unittest.TestCase):
         self.rig = rig = Rig(board(forge("FB-01"), forge("FB-02")))
         rig.atlas("wave", rig.project)
         for job in ("FB-01", "FB-02"):
-            tree = Path(rig.ledger()[job]["worktree_path"])
-            (tree / "shared.txt").write_text(f"{job} wins", encoding="utf-8")
             rig.work(job)
+        # The main checkout moves under FB-02's declared output, so only its merge conflicts.
+        target = rig.project / rig.job("FB-02")["outputs"][0]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("main wins", encoding="utf-8")
+        rig.commit("conflicting main edit")
         result, data = rig.json("resume", rig.project, "--json")
         ledger = rig.ledger()
         closed = [j for j in ("FB-01", "FB-02") if (ledger[j].get("integration") or {}).get("state") == "closed"]
