@@ -8,7 +8,7 @@
     "handoffs/HANDOFF-FB-03.md": "9f09b947d0e4047c6d0503b934e37c647d6eba7ae91824f9c771610cf2a8d851",
     "repo:bin/atlas": "e4e1c299fe146fd7480b668352dec54b9f4ab49e8358cfc64210ea8810ae057b",
     "repo:tests/test_wf_cli.py": "6b9a9d85d1d45bc7fda2919d9b735c4e18479b49768bf4653dba63d8398dd41d",
-    "verification/evidence/FB-03.md": "7974d796e625c1296e01b352a2c817c1ec459dc508e1ae70861735ab4ddea503"
+    "verification/evidence/FB-03.md": "67fc35116471a8ed31d75213d36090c116482350a81aa1d3061d24b4bdf90063"
   },
   "job": {
     "ac": [
@@ -31,7 +31,7 @@
     "title": "CLI wiring for review, approval, finish, resume"
   },
   "prerequisites": {
-    "FB-01": "ece2255757870323adb3f93003caf9976c767323a8caa0f2aef13728c830cc38",
+    "FB-01": "981dfb35ccfda359596aad9cd7dea52a273df8d4fee88ee992246d784360c9c3",
     "FB-02": "c3a8b8e6eb7c2c3b93e4f07753e06ea5e9df2e149ff8b3a105c37f3531fad1d8",
     "FB-06": "df206a722f0955c7dd704e3841c88b0b3775e83b173dfb48c0fd41aa872d357b",
     "FB-08": "7e43215add9e7acecc3878273b07de6bedd797ec566650bf8173f9375c847068"
