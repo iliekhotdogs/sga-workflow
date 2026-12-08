@@ -1643,10 +1643,17 @@ def cmd_plan_review(args) -> int:
         digest = hashlib.sha256((project / fishbone.BOARD).read_bytes()).hexdigest()
         entries = wave.read_ledger(project / wave.LEDGER)
         plans = {k: e for k, e in entries.items() if k.startswith("PLAN-")}
+        shape = fishbone.board_shape(project)
         key = next((k for k, e in plans.items() if e.get("board_digest") == digest), None)
+        latest = max(plans, key=lambda k: int(k.split("-", 1)[1]), default=None)
+        if key is None and latest and plans[latest].get("board_shape") == shape:
+            print(f"PLAN REVIEW NOT NEEDED: the board shape (jobs, output ownership, open_contracts) is unchanged "
+                  f"since {latest}; read qa/{latest}.md")
+            return 0
         if key is None:
             key = f"PLAN-{1 + max([int(k.split('-', 1)[1]) for k in plans] or [0])}"
-        result = _launch_reviewer(project, key, "orders/PLAN.md", f"qa/{key}.md", "plan", {"board_digest": digest})
+        result = _launch_reviewer(project, key, "orders/PLAN.md", f"qa/{key}.md", "plan",
+                                  {"board_digest": digest, "board_shape": shape})
     except (KeyError, OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"PLAN REVIEW BLOCKED: {error}", file=sys.stderr)
         return 2

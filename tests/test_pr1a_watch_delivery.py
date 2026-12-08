@@ -211,12 +211,20 @@ class ReviewerLaunchTests(unittest.TestCase):
         self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
         self.assertEqual(len(self.rig.calls("worker-start")), 1)
         self.assertEqual(self.rig.ledger()["PLAN-1"]["report"], "qa/PLAN-1.md")
-        # A new board revision gets its own plan review.
+        # A revision that keeps the board shape needs no second plan review.
         board_path = self.rig.project / "FISHBONE.json"
-        data = json.loads(board_path.read_text())
+        data = json.loads(board_path.read_text(encoding="utf-8"))
         data["outcome"] = "Import flow works for CSV."
-        board_path.write_text(json.dumps(data))
+        board_path.write_text(json.dumps(data), encoding="utf-8")
         self.rig.commit("revise")
+        same = self.rig.atlas("plan-review", self.rig.project)
+        self.assertEqual(same.returncode, 0, same.stdout + same.stderr)
+        self.assertIn("PLAN REVIEW NOT NEEDED", same.stdout)
+        self.assertEqual(len(self.rig.calls("worker-start")), 1)
+        # A new open contract changes the shape, so it gets its own plan review.
+        data["open_contracts"] = [{"contract": "CSV columns", "jobs": ["FB-01"]}]
+        board_path.write_text(json.dumps(data), encoding="utf-8")
+        self.rig.commit("reshape")
         crash = self.rig.atlas("plan-review", self.rig.project,
                                env={"ATLAS_TEST": "1", "ATLAS_FAULT_AT": "after_review_launch"})
         self.assertEqual(crash.returncode, 137)

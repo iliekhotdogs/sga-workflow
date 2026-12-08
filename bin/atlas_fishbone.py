@@ -315,6 +315,15 @@ def plan_review_required(project):
     return {"required": bool(reasons), "reasons": reasons}
 
 
+def board_shape(project):
+    """R-04: digest of job IDs, output ownership and open_contracts; a second plan check needs it to change."""
+    data = json.loads(local_path(project, BOARD).read_text(encoding="utf-8"))
+    jobs = {str(job.get("id")): sorted(map(str, job.get("outputs") or []))
+            for job in data.get("jobs") or [] if isinstance(job, dict)}
+    shape = {"jobs": jobs, "open_contracts": data.get("open_contracts") or []}
+    return hashlib.sha256(json.dumps(shape, sort_keys=True).encode("utf-8")).hexdigest()
+
+
 def compute_dag_metrics(jobs, order):
     """Compute critical path length, parallelism width, and straight-chain warning (§4.1)."""
     depths = {}
