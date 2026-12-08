@@ -1,21 +1,21 @@
 {
-  "candidate": "d22ee68d022ed369295916f90f50b5c4eb0019e2",
+  "candidate": "2d91ea85b282042273157a71be8541b8b808de0f",
   "check": "Run python3 -m pytest -q tests in the worktree and confirm it passes; open FINAL_DELIVERABLE/before-after.md and confirm one row per fix with before, after and evidence path.",
   "files": {
-    "verification/evidence/FISHBONE-OUTCOME.md": "4ca486ebdb57f92ee60b6adbab69b70be4f342ac213af0cf625e8a4ce2b3305d"
+    "verification/evidence/FISHBONE-OUTCOME.md": "a7cf3f935bdaf18beb09ce5502645884650ea94a729566d13a61c3a48b69a8ad"
   },
   "jobs": {
-    "FB-01": "9edcd215a90e617b158c7f0d8f2a3c95704109e91dc082e5df41962213362b53",
+    "FB-01": "6eb0a341f8ff8b8fc1a8dac23c2200ac969fecc635cfc7f824c645a843ea7c6f",
     "FB-02": "c3a8b8e6eb7c2c3b93e4f07753e06ea5e9df2e149ff8b3a105c37f3531fad1d8",
-    "FB-03": "e2e57da02f35f9972f8d88ebf98285e2f56a9b29017263000820df72c5b004f4",
+    "FB-03": "f8561a93e9ad96cbc97a192c0de6134fdcb4d31ab63c2e39cec8e75e41d3bf4d",
     "FB-04": "9e8ac170e55e19871d9e0646cf2c0c0c2566554d2d253c344c5f0fbdce864961",
     "FB-05": "874e80460e353ef5211e2a77d8f999e3807ad25921e2e08cef455d2ce1f9d5fe",
     "FB-06": "df206a722f0955c7dd704e3841c88b0b3775e83b173dfb48c0fd41aa872d357b",
-    "FB-07": "ac0a45c0a0039f26898cae4ee7d60607e7dfae2bf39e6e3055917aa8db551acb",
+    "FB-07": "9bdf2e4fc6fdb5c5e0263b7026d795ae701984c6d040831b9ab75e45d44b644b",
     "FB-08": "7e43215add9e7acecc3878273b07de6bedd797ec566650bf8173f9375c847068",
-    "FB-09": "59b1968516ae5fa32f796c9f981aa0673a6d93f5ddc1049ed2ef2718646f2ed5",
+    "FB-09": "01d844e9cfb0d927f77482d26e5fd28239a33f80a6895b549e3531d13156d5bf",
     "FB-10": "e82f70da6f4d6a11b705451a65d6797f5e2fd3236c09bfb7dac15cba59bcaf8c"
   },
   "outcome": "On branch feat/workflow-fixes, PRD fixes C1-C8 are built with regression tests, the full suite passes, and a one-page before/after impact summary exists.",
-  "package": "0df109396648be5b0698452a57a964dbc582ed09f989c569ec2dcd3d21a95ca8"
+  "package": "cd8794b99e101a97f2367ff7a591bda014b0dd8231bad6c7c392388fe48d3a99"
 }

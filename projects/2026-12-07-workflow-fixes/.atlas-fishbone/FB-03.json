@@ -5,10 +5,10 @@
     "AC-06": "AC-06: C4: finish and review ignore other projects' .atlas/, .atlas-fishbone/ and qa/attempts/ in the same repo, while edits to candidate files still block the freeze."
   },
   "files": {
-    "handoffs/HANDOFF-FB-03.md": "9ac56a8191a3a08a3e413d045f927edd633cad469f09bd5c903dad11f329427a",
-    "repo:bin/atlas": "367f962354205b0e63e154168eac604d2909f0be02aae7380c262504afc8b92d",
-    "repo:tests/test_wf_cli.py": "c69030e96b8c5f4f66ad87f6ea7afa91a8f180d5fb070e780a912485b4c4e6bc",
-    "verification/evidence/FB-03.md": "1e9c25ceb625076a300dd31e55549fc3fa76c648b7cae98f2f50e861c392b7e6"
+    "handoffs/HANDOFF-FB-03.md": "9f09b947d0e4047c6d0503b934e37c647d6eba7ae91824f9c771610cf2a8d851",
+    "repo:bin/atlas": "1545f8d0f4062613e656c6e03242740f9a5daf9c847be71e5cfc065f8bd86666",
+    "repo:tests/test_wf_cli.py": "1176dac0c2ee9893625e2020556a9c1b52affee75d114cf02666d5c162f8e58a",
+    "verification/evidence/FB-03.md": "3a4f9501e2c1c51061465616e4bc9cadc50c67d15caa96f16e092949dbd1d21d"
   },
   "job": {
     "ac": [
@@ -31,7 +31,7 @@
     "title": "CLI wiring for review, approval, finish, resume"
   },
   "prerequisites": {
-    "FB-01": "9edcd215a90e617b158c7f0d8f2a3c95704109e91dc082e5df41962213362b53",
+    "FB-01": "44d4278f2d1db5dd3b5dd81853274287dcd719aa9f789cd55af10fedfd5ba615",
     "FB-02": "c3a8b8e6eb7c2c3b93e4f07753e06ea5e9df2e149ff8b3a105c37f3531fad1d8",
     "FB-06": "df206a722f0955c7dd704e3841c88b0b3775e83b173dfb48c0fd41aa872d357b",
     "FB-08": "7e43215add9e7acecc3878273b07de6bedd797ec566650bf8173f9375c847068"
