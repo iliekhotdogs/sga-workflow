@@ -7,12 +7,15 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fakebin import write_fake_script
+from test_pr3_review import pin_roles
 
 KIT_ROOT = Path(__file__).resolve().parent.parent
 ATLAS = [sys.executable, str(KIT_ROOT / "bin" / "atlas")]
+LIVE_ATLAS = ATLAS
 
 
 FAKE_ORCA_REMEDIATION = r"""
@@ -173,6 +176,7 @@ def _write_job_artifacts(project: Path, job: str, outputs: list) -> None:
 
 class TestV6Remediation(unittest.TestCase):
     def setUp(self):
+        pin_roles(self, sys.modules[__name__])
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.repo = self.root / "repo"
@@ -223,6 +227,10 @@ class TestV6Remediation(unittest.TestCase):
 
     def test_d4_installer_symlinks_and_doctor_parity(self):
         """D-4: install.py installs skill assets and atlas doctor detects parity OK vs DRIFT."""
+        # Doctor compares its own kit with the install made from this checkout, so run the live CLI.
+        live = mock.patch.object(sys.modules[__name__], "ATLAS", LIVE_ATLAS)
+        live.start()
+        self.addCleanup(live.stop)
         skill_dir = self.root / "skill"
         bin_dir = self.root / "bin"
         inst = subprocess.run(
