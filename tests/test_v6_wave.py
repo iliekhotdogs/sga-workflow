@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fakebin import write_fake_script
+from test_pr3_review import pin_roles
 
 KIT_ROOT = Path(__file__).resolve().parent.parent
 ATLAS = [sys.executable, str(KIT_ROOT / "bin" / "atlas")]
@@ -132,6 +133,7 @@ def fill_handoff(job, outputs):
 
 class TestV6Wave(unittest.TestCase):
     def setUp(self):
+        pin_roles(self, sys.modules[__name__])
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
         subprocess.run(["git", "init", "-q", str(root)], check=True)

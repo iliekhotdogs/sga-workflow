@@ -1,15 +1,58 @@
 """PR 3: reviewer vendor reservation, the single reviewer gate, review evidence, rounds and drift."""
 
+import functools
 import importlib.machinery
 import importlib.util
 import json
 import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import harness
 from harness import KIT_ROOT, Rig, board, forge, git
+
+# Roles these tests were written against: (agent, model tier). The owner edits bots/ and models.json freely.
+FIXTURE_ROLES = {
+    "atlas": ("claude", "deep"), "forge": ("codex", "balanced"), "gauge": ("antigravity", "review-xvendor"),
+    "scout": ("antigravity", "fast"), "quill": ("antigravity", "balanced"), "vex": ("antigravity", "deep"),
+}
+FIXTURE_TIERS = {
+    tier: {"antigravity": gemini, "claude": claude} for tier, gemini, claude in (
+        ("fast", "gemini-4-hydrogen-medium", "claude-haiku-5-5"),
+        ("balanced", "gemini-4-carbon-medium", "claude-sonnet-5-5"),
+        ("deep", "gemini-4-neon-high", "claude-opus-5-5"),
+        ("review-xvendor", "gemini-4-neon-high", "claude-opus-5-5"))
+}
+
+
+@functools.lru_cache(maxsize=None)
+def _fixture_kit():
+    tmp = tempfile.TemporaryDirectory()  # cached with the path; removed at interpreter exit
+    kit = Path(tmp.name) / "kit"
+    for name in ("bin", "bots", "skills", "templates"):
+        shutil.copytree(KIT_ROOT / name, kit / name, ignore=shutil.ignore_patterns("__pycache__"))
+    for path in KIT_ROOT.iterdir():
+        if path.is_file() and path.name != ".git":
+            shutil.copy2(path, kit / path.name)
+    (kit / "models.json").write_text(json.dumps({"tiers": FIXTURE_TIERS, "mcp_servers": {}}), encoding="utf-8")
+    for path in (kit / "bots").rglob("*.json"):
+        profile = json.loads(path.read_text(encoding="utf-8"))
+        profile["agent"], profile["model"] = FIXTURE_ROLES[profile["name"]]
+        if profile["name"] == "atlas":
+            profile["effort"] = "medium"
+        path.write_text(json.dumps(profile), encoding="utf-8")
+    return tmp, kit
+
+
+def pin_roles(case, module):
+    """Run `module.ATLAS` from a kit copy with fixture roles for the duration of one test."""
+    patcher = mock.patch.object(module, "ATLAS", [sys.executable, str(_fixture_kit()[1] / "bin" / "atlas")])
+    patcher.start()
+    case.addCleanup(patcher.stop)
 
 CHECK = "- CHK-01: Output reads correctly\n"
 
@@ -63,6 +106,9 @@ class ReviewRig(Rig):
 
 
 class VendorTests(unittest.TestCase):
+    def setUp(self):
+        pin_roles(self, harness)
+
     def tearDown(self):
         self.rig.close()
 
@@ -129,6 +175,7 @@ class VendorTests(unittest.TestCase):
 
 class ReviewTests(unittest.TestCase):
     def setUp(self):
+        pin_roles(self, harness)
         self.rig = ReviewRig(board(forge("FB-01")))
 
     def tearDown(self):
