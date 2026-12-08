@@ -20,5 +20,6 @@ Review branch feat/workflow-fixes (changes since 64b8e92, excluding the owner's 
 - CHK-04: Reviewer fallback never picks a vendor that authored the work and opens the availability gate once only on exhaustion. [paths: bin/atlas_vendors.py, bin/atlas_wave.py, bin/atlas]
 - CHK-05: Finish and review ignore only other projects' run folders and the generated STATE.md; any other changed candidate file still blocks. [paths: bin/atlas]
 - CHK-06: FINAL_DELIVERABLE/before-after.md matches the code and evidence and lists the known limits honestly. [paths: projects/2026-12-07-workflow-fixes/FINAL_DELIVERABLE/before-after.md]
+- CHK-07: Browser: no browser UI is in scope (the brief matched the user-facing keyword list on wording only); confirm the diff changes no web page or UI asset.
 
 Do not push, open PRs, or start other workers.
