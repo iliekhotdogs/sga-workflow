@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Orca Consulting Firm v5 — Runnable Atlas Entry Point & State Helper.
+"""SGA Workflow v5 — Runnable Atlas Entry Point & State Helper.
 
 Zero-dependency CLI wrapper over Orca's native orchestration and terminal
 interfaces (verified on Orca 1.4.284). See RULES.md for normative rules.
@@ -2904,7 +2904,7 @@ def main() -> int:
 
     parser = argparse.ArgumentParser(
         prog="atlas",
-        description="Orca Consulting Firm v5 — Capability-scoped Atlas CLI & state helper.",
+        description="SGA Workflow v5 — Capability-scoped Atlas CLI & state helper.",
     )
     sub = parser.add_subparsers(dest="command")
 

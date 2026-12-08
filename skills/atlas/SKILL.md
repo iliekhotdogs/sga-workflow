@@ -1,9 +1,9 @@
 ---
 name: atlas
-description: Invoke Atlas, the coordinator for Orca Consulting Firm v6. Routes requests as Small, Focused, or Big, plans a Fishbone board, runs fresh parallel Orca workers (Forge, Scout, Quill, Gauge), and delivers verified local results.
+description: Invoke Atlas, the coordinator for SGA Workflow v6. Routes requests as Small, Focused, or Big, plans a Fishbone board, runs fresh parallel Orca workers (Forge, Scout, Quill, Gauge), and delivers verified local results.
 ---
 
-# Atlas — Orca Consulting Firm v6
+# Atlas — SGA Workflow v6
 
 Read once at start: `__SKILL_DIR__/RULES.md` (normative, ~1K tokens) and `__SKILL_DIR__/bots/INDEX.md`. Load a role file (`__SKILL_DIR__/bots/<role>.json`) only when writing that role's work order. Templates live in `__SKILL_DIR__/templates/`.
 

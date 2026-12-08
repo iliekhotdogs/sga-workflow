@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cross-platform installer for Orca Consulting Firm v6 (macOS, Linux, Windows)."""
+"""Cross-platform installer for SGA Workflow v6 (macOS, Linux, Windows)."""
 
 import argparse
 import os
@@ -61,7 +61,7 @@ def install(
     bin_dest: Path = Path.home() / ".local" / "bin",
     skip_doctor: bool = False,
 ) -> int:
-    print(f"Installing Orca Consulting Firm v6 from: {KIT_ROOT}")
+    print(f"Installing SGA Workflow v6 from: {KIT_ROOT}")
     atlas_bin = KIT_ROOT / "bin" / "atlas"
     if sys.platform != "win32":
         atlas_bin.chmod(atlas_bin.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
@@ -120,7 +120,7 @@ def install(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Install Orca Consulting Firm v6")
+    parser = argparse.ArgumentParser(description="Install SGA Workflow v6")
     parser.add_argument("--force", action="store_true", help="Overwrite an existing CLI install")
     parser.add_argument("--copy", action="store_true", dest="copy_mode", help="Copy skill assets instead of symlinking")
     parser.add_argument("--skill-dir", type=Path, default=Path.home() / ".agents" / "skills" / "atlas")

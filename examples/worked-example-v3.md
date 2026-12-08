@@ -1,4 +1,4 @@
-# Worked Example: Orca Consulting Firm v3 Lifecycle Walkthrough
+# Worked Example: SGA Workflow v3 Lifecycle Walkthrough
 
 This walkthrough traces **one single project** (`projects/2026-12-02-campus-energy-audit/`) from initial solo framing through resume, focused engineering, multi-workstream coordination, version-bound QA with a post-approval targeted recheck, and a later quick fix—exercising **all five v3 acceptance criteria (AC-1 through AC-5)**.
 

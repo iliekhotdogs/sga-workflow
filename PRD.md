@@ -1,4 +1,4 @@
-# Product Requirements Document — Orca Consulting Firm v5
+# Product Requirements Document — SGA Workflow v5
 
 Normative operational rules live in **[`RULES.md`](RULES.md)**. This document summarizes v5 goals, architecture shifts, and acceptance criteria.
 

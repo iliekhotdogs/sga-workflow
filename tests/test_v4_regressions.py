@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic regression test suite for Orca Consulting Firm v4.
+"""Deterministic regression test suite for SGA Workflow v4.
 
 Covers:
 - V4-03: Slice handoff verification (worker finished != output verified)

@@ -1,6 +1,6 @@
-# Context — Orca Consulting Firm
+# Context — SGA Workflow
 
-The one-stop orientation for anyone (human or agent) who needs to understand this workflow. It explains **what the firm is, why it works the way it does, and where every piece lives**.
+The one-stop orientation for anyone (human or agent) who needs to understand this workflow. It explains **what SGA Workflow is, why it works the way it does, and where every piece lives**.
 
 > `RULES.md` is the only normative source. If this file and `RULES.md` disagree, `RULES.md` wins. This file summarizes and links; it does not add rules.
 
@@ -10,7 +10,7 @@ Current version: **6.1.0** (`VERSION`). Requires Orca `1.4.284+` and Python 3.10
 
 ## 1. What it is, in one paragraph
 
-Orca Consulting Firm is a multi-agent workflow kit that runs on [Orca](https://github.com/orca-cli). The owner gives a goal. **Atlas**, the coordinator, asks open questions once, writes a brief and a plan, starts fresh worker agents in parallel to do small jobs, checks each job mechanically, gets one independent review, merges everything locally, and stops. The owner comes back to a verified local result. Nothing is pushed, PR'd, or deployed without the owner's explicit OK.
+SGA Workflow is a multi-agent workflow kit that runs on [Orca](https://github.com/orca-cli). The owner gives a goal. **Atlas**, the coordinator, asks open questions once, writes a brief and a plan, starts fresh worker agents in parallel to do small jobs, checks each job mechanically, gets one independent review, merges everything locally, and stops. The owner comes back to a verified local result. Nothing is pushed, PR'd, or deployed without the owner's explicit OK.
 
 ## 2. Goal and design principles
 
@@ -20,7 +20,7 @@ Orca Consulting Firm is a multi-agent workflow kit that runs on [Orca](https://g
 | --- | --- |
 | Ask once | Atlas grills open decisions in one round, records them in `BRIEF.md`, then proceeds without routine check-ins. Later decisions become Orca gates. |
 | Small jobs, wide plan | Each Fishbone job: one outcome, one owner, ≤ 3 outputs, ≤ 30 min of work, one check < 2 min. Independent jobs run in parallel. |
-| Fresh workers | Every job is a new native Orca worker started from a work-order file. No leftover context, no long-lived bot chats doing firm work. |
+| Fresh workers | Every job is a new native Orca worker started from a work-order file. No leftover context, no long-lived bot chats doing workflow jobs. |
 | Verify once, at the right level | Worker runs its check; Atlas closes it mechanically (no model turn) and never reruns a passed check. |
 | Fresh eyes only where they pay | Gauge (independent reviewer) appears at exactly three points: plan check (Big only), diagnosis of a job that failed twice, final review. |
 | Cross-vendor review | Gauge's model vendor must differ from every author it reviews. No independent vendor available → owner gate, not a same-vendor review. |
@@ -155,7 +155,7 @@ Step by step (from `skills/atlas/SKILL.md`):
 
 ## 8. Orca integration
 
-| Orca concept | How the firm uses it |
+| Orca concept | How SGA Workflow uses it |
 | --- | --- |
 | `orca orchestration worker-start --spec-file <order>` | How every job starts (via `atlas wave`). Antigravity gets `--model <id>` from `models.yaml`. |
 | `worker_done` wake | Orca wakes Atlas when a worker finishes. Atlas never polls. |
@@ -256,4 +256,4 @@ CI (`.github/workflows/ci.yml`) runs `atlas bots lint` and the offline unittest 
 - **Close** — mechanical verification of handoff + outputs + evidence; no model turn.
 - **Resume** — idempotent sweep run on every wake or restart.
 - **Cross-vendor** — reviewer model from a different vendor than the authors.
-- **Owner** — the human running the firm.
+- **Owner** — the human running SGA Workflow.

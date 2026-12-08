@@ -1,4 +1,4 @@
-"""Acceptance & feature tests for Orca Consulting Firm v5 (V5-01..V5-04, V5-07, V5-08)."""
+"""Acceptance & feature tests for SGA Workflow v5 (V5-01..V5-04, V5-07, V5-08)."""
 
 import json
 import os

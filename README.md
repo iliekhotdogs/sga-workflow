@@ -1,4 +1,4 @@
-# Orca Consulting Firm v6
+# SGA Workflow v6
 
 Capability-scoped multi-agent workflow kit for [Orca](https://github.com/orca-cli) (`1.4.284+`).
 

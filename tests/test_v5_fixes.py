@@ -1,4 +1,4 @@
-"""Regression tests for Orca Consulting Firm v5 correctness fixes (F-1..F-9).
+"""Regression tests for SGA Workflow v5 correctness fixes (F-1..F-9).
 
 All fixtures are written independently (not generated via bin/atlas helpers).
 """

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cross-platform uninstaller for Orca Consulting Firm v6."""
+"""Cross-platform uninstaller for SGA Workflow v6."""
 
 import argparse
 import shutil
@@ -22,12 +22,12 @@ def uninstall(
     elif skill_dest.is_dir():
         shutil.rmtree(skill_dest)
         print(f"Removed {skill_dest}")
-    print("Orca Consulting Firm uninstalled.")
+    print("SGA Workflow uninstalled.")
     return 0
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Uninstall Orca Consulting Firm v6")
+    parser = argparse.ArgumentParser(description="Uninstall SGA Workflow v6")
     parser.add_argument("--skill-dir", type=Path, default=Path.home() / ".agents" / "skills" / "atlas")
     parser.add_argument("--bin-dir", type=Path, default=Path.home() / ".local" / "bin")
     args = parser.parse_args()
