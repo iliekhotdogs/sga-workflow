@@ -129,7 +129,8 @@
         "AC-09"
       ],
       "outputs": [
-        "FINAL_DELIVERABLE/before-after.md"
+        "FINAL_DELIVERABLE/before-after.md",
+        "repo:templates/WORK-ORDER.md"
       ],
       "check": "Run python3 -m pytest -q tests; confirm FINAL_DELIVERABLE/before-after.md has one row per fix C1-C8 with before, after and evidence path, and is at most 60 lines (one page)."
     },
