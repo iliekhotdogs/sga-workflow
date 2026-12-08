@@ -80,6 +80,8 @@ def _join_split_labels(evidence, fixes):
 def normalize(handoff_text, evidence_text, declared_outputs, project_id):
     """Missing or empty outputs are the caller's check: this never touches the disk."""
     fixes = []
+    # Files written on Windows may use CRLF; the repairs and checks below expect LF.
+    handoff_text, evidence_text = (text.replace("\r\n", "\n") for text in (handoff_text, evidence_text))
     handoff = _fix_outputs(handoff_text, set(declared_outputs), project_id, fixes)
     evidence = _join_split_labels(evidence_text, fixes)
     results = re.findall(r"^Result:[ \t]*([^\n]+)", _evidence_lines(evidence), re.M)

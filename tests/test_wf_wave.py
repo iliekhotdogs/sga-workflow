@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -37,6 +38,13 @@ class IntegrationBase(unittest.TestCase):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8")
 
+    def stage_blob(self, path, text):
+        """Stage a file through the index only: Windows cannot create a name with a newline."""
+        blob = subprocess.run(["git", "-C", str(self.tree), "hash-object", "-w", "--stdin"], input=text.encode(),
+                              capture_output=True, check=True).stdout.decode().strip()
+        git(self.tree, "-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo",
+            f"100644,{blob},{self.rel}/{path}")
+
     def commit(self, message, *paths, trailer=False):
         if trailer:
             message += "\n\nAtlas-Job: FB-01"
@@ -45,16 +53,16 @@ class IntegrationBase(unittest.TestCase):
     def slip(self):
         """Two format slips: a doubled project path and a value on the line below its label."""
         handoff = self.project / fishbone.handoff_path("FB-01")
-        handoff.write_text(handoff.read_text().replace("`artifacts/fb-01.md`", f"`{self.rel}/artifacts/fb-01.md`"))
+        handoff.write_text(handoff.read_text(encoding="utf-8").replace("`artifacts/fb-01.md`", f"`{self.rel}/artifacts/fb-01.md`"), encoding="utf-8")
         evidence = self.project / fishbone.evidence_path("FB-01")
-        evidence.write_text(evidence.read_text().replace("Observed: ", "Observed:\n"))
+        evidence.write_text(evidence.read_text(encoding="utf-8").replace("Observed: ", "Observed:\n"), encoding="utf-8")
 
     def fail_committed_pass_unstaged(self, *paths, trailer=False):
         """The worker commits Result: FAIL; an unstaged edit then says PASS."""
         evidence = self.project / fishbone.evidence_path("FB-01")
-        evidence.write_text(evidence.read_text().replace("Result: PASS", "Result: FAIL"))
+        evidence.write_text(evidence.read_text(encoding="utf-8").replace("Result: PASS", "Result: FAIL"), encoding="utf-8")
         self.commit("work", *paths, trailer=trailer)
-        evidence.write_text(evidence.read_text().replace("Result: FAIL", "Result: PASS"))
+        evidence.write_text(evidence.read_text(encoding="utf-8").replace("Result: FAIL", "Result: PASS"), encoding="utf-8")
 
     def resume(self):
         _result, data = self.rig.json("resume", self.rig.project, "--json")
@@ -122,7 +130,7 @@ class IsolatedTests(IntegrationBase):
     def test_failed_verification_leaves_no_merge(self):
         self.play()
         handoff = self.project / fishbone.handoff_path("FB-01")
-        handoff.write_text(handoff.read_text().replace("`COMPLETE`", "`BLOCKED`", 1))
+        handoff.write_text(handoff.read_text(encoding="utf-8").replace("`COMPLETE`", "`BLOCKED`", 1), encoding="utf-8")
         self.commit("work", *self.WORK, *self.HANDOFF)
         head = self.assert_rejected("must be COMPLETE")
         self.assertEqual(self.rig.head(), head)
@@ -132,7 +140,7 @@ class IsolatedTests(IntegrationBase):
         shot = "verification/evidence/FB-01-shot.png"
         self.write(shot, "png")
         handoff = self.project / fishbone.handoff_path("FB-01")
-        handoff.write_text(handoff.read_text().replace("— done", f"— done\n- `{shot}` — screen"))
+        handoff.write_text(handoff.read_text(encoding="utf-8").replace("— done", f"— done\n- `{shot}` — screen"), encoding="utf-8")
         self.commit("work", *self.WORK, *self.HANDOFF, shot)
         self.assertEqual(self.resume(), {})
         self.assertEqual(self.rig.ledger()["FB-01"]["integration"]["state"], "closed")
@@ -163,7 +171,7 @@ class IsolatedTests(IntegrationBase):
         self.fail_committed_pass_unstaged(*self.WORK, *self.HANDOFF)
         git(self.rig.repo, "merge", "-q", "--no-ff", "-m", "hand", self.rig.ledger()["FB-01"]["branch"])
         evidence = self.rig.project / fishbone.evidence_path("FB-01")
-        evidence.write_text(evidence.read_text().replace("Result: FAIL", "Result: PASS"))
+        evidence.write_text(evidence.read_text(encoding="utf-8").replace("Result: FAIL", "Result: PASS"), encoding="utf-8")
         self.assert_rejected("Result: PASS")
 
 
@@ -227,11 +235,11 @@ class SharedTests(IntegrationBase):
                 if not trailer:
                     self.setUp()
                 self.play()
-                self.write("artifacts/fb-01.md\n", "sneaky")
+                self.stage_blob("artifacts/fb-01.md\n", "sneaky")
                 if not trailer:
-                    self.commit("work", "artifacts/fb-01.md", "artifacts/fb-01.md\n")
+                    self.commit("work", "artifacts/fb-01.md")
                 self.commit("handoff", "handoffs/HANDOFF-FB-01.md", "verification/evidence/FB-01.md",
-                            *(["artifacts/fb-01.md", "artifacts/fb-01.md\n"] if trailer else []), trailer=True)
+                            *(["artifacts/fb-01.md"] if trailer else []), trailer=True)
                 self.assert_rejected("outside the declared outputs")
 
     def test_undeclared_worker_commit_is_rejected(self):
@@ -251,10 +259,10 @@ class SharedTests(IntegrationBase):
         self.play()
         self.slip()
         handoff = self.project / fishbone.handoff_path("FB-01")
-        handoff.write_text(handoff.read_text().replace("`COMPLETE`", "`BLOCKED`", 1))
-        before = handoff.read_text()
+        handoff.write_text(handoff.read_text(encoding="utf-8").replace("`COMPLETE`", "`BLOCKED`", 1), encoding="utf-8")
+        before = handoff.read_text(encoding="utf-8")
         self.assert_rejected("must be COMPLETE")
-        self.assertEqual(handoff.read_text(), before)
+        self.assertEqual(handoff.read_text(encoding="utf-8"), before)
 
 
 class FakeNative:

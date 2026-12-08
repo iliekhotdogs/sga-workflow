@@ -73,6 +73,12 @@ class TestNormalize(unittest.TestCase):
             self.assertIn(f"Check: {CHECK}\n", _evidence_lines(result.evidence) + "\n")
             self.assertEqual((len(result.fixes), result.rejects), (2, []))
 
+    def test_crlf_input_is_repaired_as_lf(self):
+        split = f"Check: {CHECK}\r\nObserved:\r\n3 passed\r\nResult: PASS\r\n"
+        result = normalize(handoff().replace("\n", "\r\n"), split, [], PID)
+        self.assertEqual((result.handoff, result.evidence), (handoff(), f"Check: {CHECK}\nObserved: 3 passed\nResult: PASS\n"))
+        self.assertEqual((len(result.fixes), result.rejects), (1, []))
+
     def test_split_label_never_swallows_protected_lines(self):
         for following in ("Result: PASS", f"Commit: {SHA}", f"- **Commit:** `{SHA}`", SHA,
                           "Observed: x", "## Notes", "```"):

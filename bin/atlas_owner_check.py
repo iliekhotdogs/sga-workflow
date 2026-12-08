@@ -39,7 +39,8 @@ def gate_body(questions: list[OwnerQuestion], evidence_paths: list[str]) -> str:
     lines = ["Owner check. Answer yes only if every question is a yes."]
     lines += [f"- {ident}: {question}" for ident, question in questions]
     lines += ["Evidence:", *([f"- {path}" for path in evidence_paths] or ["- none recorded"])]
-    return "\n".join(lines)
+    # One line: a Windows `orca.cmd` shim drops an argument's text after its first newline.
+    return " ".join(lines)
 
 
 def approval_decision(gauge_verdict: str, gauge_candidate: str, gate: dict | None, frozen_candidate: str,
