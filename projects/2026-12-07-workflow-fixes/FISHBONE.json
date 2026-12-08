@@ -99,7 +99,8 @@
       ],
       "outputs": [
         "repo:bin/atlas",
-        "repo:tests/test_wf_cli.py"
+        "repo:tests/test_wf_cli.py",
+        "repo:tests/test_pr3_review.py"
       ],
       "check": "python3 -m pytest -q tests/test_wf_cli.py"
     },
