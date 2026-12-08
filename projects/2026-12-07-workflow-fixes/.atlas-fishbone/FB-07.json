@@ -1,0 +1,32 @@
+{
+  "criteria": {
+    "AC-09": "AC-09: The full test suite passes on feat/workflow-fixes and a one-page before/after impact summary exists."
+  },
+  "files": {
+    "FINAL_DELIVERABLE/before-after.md": "1a5e81ebfc7fb98eab67e03ddf060435c73408f3fe4afda48b4547e8e75c784d",
+    "handoffs/HANDOFF-FB-07.md": "e166f0866f67444cd5c1db0facf73a02ea49d89f36d3140496384afbf3dd9246",
+    "repo:templates/WORK-ORDER.md": "383ddf76a86aac54d4775debe24d0f1ed20e0722606cf2dba99b10fec59f1c7b",
+    "verification/evidence/FB-07.md": "53c537e8450c448355b5b3f86750065e2dc21f138963f479cd8b508eb408adde"
+  },
+  "job": {
+    "ac": [
+      "AC-09"
+    ],
+    "check": "Run python3 -m pytest -q tests; confirm FINAL_DELIVERABLE/before-after.md has one row per fix C1-C8 with before, after and evidence path, and is at most 60 lines (one page).",
+    "id": "FB-07",
+    "needs": {
+      "FB-03": "All code merged.",
+      "FB-04": "Rules merged."
+    },
+    "outputs": [
+      "FINAL_DELIVERABLE/before-after.md",
+      "repo:templates/WORK-ORDER.md"
+    ],
+    "owner": "Atlas",
+    "title": "One-page before/after summary"
+  },
+  "prerequisites": {
+    "FB-03": "e2e57da02f35f9972f8d88ebf98285e2f56a9b29017263000820df72c5b004f4",
+    "FB-04": "9e8ac170e55e19871d9e0646cf2c0c0c2566554d2d253c344c5f0fbdce864961"
+  }
+}
