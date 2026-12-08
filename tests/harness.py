@@ -215,7 +215,7 @@ def handoff_text(job, outputs):
 
 def git(directory, *args):
     return subprocess.run(["git", "-C", str(directory), *args], check=True, capture_output=True,
-                          text=True).stdout.strip()
+                          text=True, encoding="utf-8").stdout.strip()
 
 
 class Rig:
