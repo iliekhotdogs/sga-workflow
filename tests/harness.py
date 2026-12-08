@@ -221,7 +221,7 @@ def git(directory, *args):
 class Rig:
     """A temp repo with one project, a stateful fake Orca and helpers to play the workers."""
 
-    def __init__(self, board, route="Focused", slug="2026-12-05-import"):
+    def __init__(self, board, route="Focused", slug="2026-12-05-import", risk="high"):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name).resolve()
         self.repo = self.root / "repo"
@@ -233,7 +233,8 @@ class Rig:
         self.project = self.repo / "projects" / slug
         (self.project / "orders").mkdir(parents=True)
         acs = sorted({ac for job in board["jobs"] for ac in job["ac"]})
-        brief = [f"# Project Record (`BRIEF.md`)", "", f"- **Active Route:** `{route}`", "",
+        brief = [f"# Project Record (`BRIEF.md`)", "", f"- **Active Route:** `{route}`",
+                 *([f"- **Risk:** `{risk}`"] if risk else []), "",
                  "## 3. Definition of Done (Acceptance Criteria)"] + [f"- [ ] `{ac}:` works" for ac in acs]
         (self.project / "BRIEF.md").write_text("\n".join(brief) + "\n", encoding="utf-8")
         (self.project / "FISHBONE.json").write_text(json.dumps(board, indent=2), encoding="utf-8")

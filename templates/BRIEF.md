@@ -4,6 +4,7 @@
 - **Project:** `<Human-Readable Name>`
 - **Workspace Path:** `<absolute-path>`
 - **Active Route:** `Focused | Big`
+- **Risk:** `normal` (`high`, `normal` or `low`; see R-10)
 - **Execution Plan:** `FISHBONE.json`
 - **Orca Run ID:** `None`
 - **Latest QA Approval:** `None`

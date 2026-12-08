@@ -791,6 +791,8 @@ def cmd_fishbone(args) -> int:
             if review:
                 reasons = ", ".join(review["reasons"]) or "none"
                 print(f"PLAN REVIEW: {'required' if review['required'] else 'not required'} ({reasons})")
+            if res.get("risk"):
+                print(f"RISK: {res['risk']['level']} ({res['risk']['review']})")
         return 0 if res["valid"] else 2
 
     state = fishbone_summary(project_dir)
@@ -1327,6 +1329,13 @@ def cmd_review(args):
         return halted
     orca = resolve_orca_bin()
     key = f"REVIEW-{args.round}"
+    try:
+        risk = fishbone.brief_risk(project)
+    except (OSError, ValueError) as error:
+        print(f"REVIEW BLOCKED: {error}", file=sys.stderr)
+        return 2
+    if risk != "high":
+        return _owner_only_review(project, orca, risk, args.preflight)
 
     if args.round == 3:
         print("REVIEW BLOCKED: escalate: two rounds used. Report ESCALATE_CIRCUIT_BREAKER with both reports.",
@@ -1460,6 +1469,55 @@ def cmd_review(args):
     print(json.dumps(result, indent=2))
     _spawn_watch(project, args)
     return 1 if result["blockers"] else 0
+
+
+def _ledger_run(project):
+    return next((entry["run_id"] for entry in wave.read_ledger(project / wave.LEDGER).values()
+                 if entry.get("run_id")), None)
+
+
+def _owner_only_review(project, orca, risk, preflight):
+    """R-10: normal and low risk skip the Gauge final review; Owner checks still open the owner gate."""
+    try:
+        candidate = review_candidate(project)
+        review_outcome(project, fishbone.inspect(project), candidate)
+        questions = recorded_owner_questions(project, {})
+        if questions and not preflight:
+            run_id = _ledger_run(project)
+            if not run_id:
+                raise ValueError("No Orca run is recorded for the owner gate; run atlas wave first")
+            ensure_owner_gate(project, orca, "REVIEW-1", {"candidate": candidate, "round": 1,
+                                                          "owner_questions": questions, "run_id": run_id})
+    except (KeyError, OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(f"REVIEW BLOCKED: {error}", file=sys.stderr)
+        return 2
+    print(f"REVIEW NOT REQUIRED: risk {risk} ({fishbone.RISK_REVIEW[risk]})."
+          + (" Owner gate opened; collect it with atlas approval." if questions else ""))
+    return 0
+
+
+def owner_only_approval(project):
+    """Normal and low risk: jobs closed with evidence, plus an owner yes when Owner checks exist."""
+    risk = fishbone.brief_risk(project)
+    candidate = review_candidate(project)
+    review_outcome(project, fishbone.inspect(project), candidate)
+    result = {"valid": True, "code": "APPROVED", "round": 1, "candidate": candidate, "review": None,
+              "dispatch": None, "risk": risk,
+              "message": f"Risk {risk}: jobs closed with evidence; no Gauge final review."}
+    if not recorded_owner_questions(project, {}):
+        return 0, result
+    gate, run_id = wave.read_run(project).get("owner_gate"), _ledger_run(project)
+    if gate and run_id:
+        with file_lock(project / wave.LEDGER):
+            gate = read_owner_gate(project, resolve_orca_bin(), run_id)
+    # No Gauge at this risk: only the owner half of the decision applies.
+    valid, reason = owner_check.approval_decision("APPROVED", candidate, gate, candidate, 1, True)
+    if not valid:
+        code = "OWNER_DENIED" if (gate or {}).get("resolution") == "no" else "OWNER_PENDING"
+        result.update(valid=False, code=code, message=f"{reason}. Risk {risk}: run atlas review to open the owner gate.")
+    else:
+        result["message"] = f"Risk {risk}: jobs closed with evidence and the owner answered yes."
+    return (0 if valid else 2), result
 
 
 def pick_reviewer(project, orca, authors, failed):
@@ -1744,14 +1802,21 @@ def cmd_deliver(args) -> int:
         owner_checks = recorded_owner_questions(project, wave.read_ledger(project / wave.LEDGER))
         # Owner checks need both approvals, so an availability "skip" cannot cover them.
         skipped = (run.get("reviewer_gate") or {}).get("resolution") == "skip" and not owner_checks
-        need = "Owner checks need a real Gauge APPROVED and your yes. " if owner_checks else ""
-        if not skipped and (not args.no_review or owner_checks or fishbone.brief_route(project) == "Big"):
+        risk = fishbone.brief_risk(project)
+        need = ("Owner checks need your yes. " if risk != "high" else
+                "Owner checks need a real Gauge APPROVED and your yes. ") if owner_checks else ""
+        gauge = risk == "high" and (not args.no_review or fishbone.brief_route(project) == "Big")
+        if not skipped and (gauge or owner_checks):
             code, verdict = verify_candidate_approval(project)
             if code != 0:
                 return emit({"status": "error", "message": need + verdict.get("message", "approval required")}, 2)
-            entries = wave.read_ledger(project / wave.LEDGER)
-            key = _review_key(entries)
-            approval = {"key": key, "dispatch": verdict["dispatch"], "report_digest": entries[key].get("report_digest")}
+            if risk != "high":
+                approval = {"risk": risk, "owner_gate": (wave.read_run(project).get("owner_gate") or {}).get("key")}
+            else:
+                entries = wave.read_ledger(project / wave.LEDGER)
+                key = _review_key(entries)
+                approval = {"key": key, "dispatch": verdict["dispatch"],
+                            "report_digest": entries[key].get("report_digest")}
         entries = wave.read_ledger(project / wave.LEDGER) if (project / wave.LEDGER).exists() else {}
         deferred = sorted(job for job, entry in entries.items()
                           if entry.get("isolated") and entry.get("worktree_path")
@@ -1774,6 +1839,8 @@ def cmd_deliver(args) -> int:
 
 
 def verify_candidate_approval(project_dir: Path) -> Tuple[int, dict]:
+    if fishbone.brief_risk(project_dir) != "high":
+        return owner_only_approval(project_dir)
     path = project_dir / wave.LEDGER
     if not path.exists():
         return 2, {"valid": False, "code": "NO_REVIEW", "message": "Start a final review with atlas review."}
@@ -1857,7 +1924,9 @@ def cmd_approval(args) -> int:
     if args.json:
         print(json.dumps(output, indent=2))
     else:
-        if output["valid"]:
+        if output["valid"] and not output.get("review"):
+            print(f"APPROVED: candidate {output['candidate'][:12]}. {output['message']}")
+        elif output["valid"]:
             print(f"APPROVED: candidate {output['candidate'][:12]} matches {Path(output['review']).name} (round {output['round']}).")
         else:
             print(f"{output['code']}: {output.get('message', 'Approval check failed.')}")
