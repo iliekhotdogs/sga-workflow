@@ -1,0 +1,86 @@
+{
+  "outcome": "On branch feat/workflow-fixes, the PRD fixes C1-C8 are built with regression tests, the full suite passes, and a one-page before/after impact summary exists.",
+  "open_contracts": [],
+  "outcome_check": "Run python3 -m pytest -q tests in the worktree and confirm it passes; open FINAL_DELIVERABLE/before-after.md and confirm one row per fix with before, after and evidence path.",
+  "jobs": [
+    {
+      "id": "FB-01",
+      "title": "Wave fixes for multi-commit integrate, retry lookup, reviewer fallback",
+      "owner": "Forge",
+      "needs": {},
+      "ac": [
+        "AC-02",
+        "AC-03"
+      ],
+      "outputs": [
+        "repo:bin/atlas_wave.py",
+        "repo:models.json",
+        "repo:tests/test_wf_wave.py"
+      ],
+      "check": "python3 -m pytest -q tests/test_wf_wave.py"
+    },
+    {
+      "id": "FB-02",
+      "title": "C6 resume summary builder with STATE.md writer",
+      "owner": "Forge",
+      "needs": {},
+      "ac": [
+        "AC-04"
+      ],
+      "outputs": [
+        "repo:bin/atlas_state.py",
+        "repo:skills/atlas/SKILL.md",
+        "repo:tests/test_wf_state.py"
+      ],
+      "check": "python3 -m pytest -q tests/test_wf_state.py"
+    },
+    {
+      "id": "FB-03",
+      "title": "CLI fixes for handoff auto-fix, approval binding, excludes, resume wiring, owner gate",
+      "owner": "Forge",
+      "needs": {
+        "FB-01": "Use the merged wave lookup and fallback behavior.",
+        "FB-02": "Call atlas_state from cmd_resume."
+      },
+      "ac": [
+        "AC-01",
+        "AC-05"
+      ],
+      "outputs": [
+        "repo:bin/atlas",
+        "repo:templates/HANDOFF.md",
+        "repo:tests/test_wf_cli.py"
+      ],
+      "check": "python3 -m pytest -q tests/test_wf_cli.py"
+    },
+    {
+      "id": "FB-04",
+      "title": "Rule text for Owner checks plus the R-15 freeze rule",
+      "owner": "Atlas",
+      "needs": {},
+      "ac": [
+        "AC-05"
+      ],
+      "outputs": [
+        "repo:RULES.md"
+      ],
+      "check": "grep -n 'R-15' RULES.md and grep -n 'Owner:' RULES.md both return a line."
+    },
+    {
+      "id": "FB-05",
+      "title": "Full suite run with one-page before/after summary",
+      "owner": "Atlas",
+      "needs": {
+        "FB-03": "All code merged.",
+        "FB-04": "Rules merged."
+      },
+      "ac": [
+        "AC-06"
+      ],
+      "outputs": [
+        "FINAL_DELIVERABLE/before-after.md"
+      ],
+      "check": "Run python3 -m pytest -q tests and confirm the summary has one row per fix with an evidence path."
+    }
+  ]
+}
