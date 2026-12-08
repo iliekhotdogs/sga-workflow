@@ -207,6 +207,33 @@ class SharedTests(IntegrationBase):
         self.commit("handoff", "handoffs/HANDOFF-FB-01.md", "verification/evidence/FB-01.md", trailer=True)
         self.assert_rejected("artifacts/extra.md")
 
+    def test_merge_commit_adding_an_undeclared_file_is_rejected(self):
+        """The output arrives from one parent, so a combined diff of the merge omits it."""
+        self.play()
+        repo = self.rig.repo
+        git(repo, "checkout", "-q", "-b", "side")
+        self.commit("output", "artifacts/fb-01.md")
+        git(repo, "checkout", "-q", "main")
+        git(repo, "merge", "-q", "--no-ff", "--no-commit", "side")
+        self.write("artifacts/extra.md", "sneaky")
+        git(repo, "add", f"{self.rel}/artifacts/extra.md")
+        git(repo, "commit", "-qm", "merge")
+        self.commit("handoff", "handoffs/HANDOFF-FB-01.md", "verification/evidence/FB-01.md", trailer=True)
+        self.assert_rejected("artifacts/extra.md")
+
+    def test_declared_name_plus_a_newline_is_another_file(self):
+        for trailer in (True, False):
+            with self.subTest(trailer=trailer):
+                if not trailer:
+                    self.setUp()
+                self.play()
+                self.write("artifacts/fb-01.md\n", "sneaky")
+                if not trailer:
+                    self.commit("work", "artifacts/fb-01.md", "artifacts/fb-01.md\n")
+                self.commit("handoff", "handoffs/HANDOFF-FB-01.md", "verification/evidence/FB-01.md",
+                            *(["artifacts/fb-01.md", "artifacts/fb-01.md\n"] if trailer else []), trailer=True)
+                self.assert_rejected("outside the declared outputs")
+
     def test_undeclared_worker_commit_is_rejected(self):
         self.play()
         self.write("artifacts/extra.md", "sneaky")

@@ -1248,7 +1248,7 @@ def _require_uncommitted_handoff(repo, project, job, job_id, base_sha):
         return any(path == out or path.startswith(out + "/") for path in paths for out in declared)
 
     committed = _z(git(repo, "log", "--format=", "--name-only", "--no-renames", "-z", f"{base_sha}..HEAD"))
-    if ours(path.strip("\n") for path in committed) or not ours(_dirty_paths(repo, _atlas_excludes(repo, project))):
+    if ours(committed) or not ours(_dirty_paths(repo, _atlas_excludes(repo, project))):
         raise ValueError(f"{job_id}: cannot check scope: commit the work with the trailer 'Atlas-Job: {job_id}', "
                          "or leave the declared files uncommitted")
 
@@ -1258,7 +1258,7 @@ def _committed_paths(repo, base_sha, worker_sha, head="HEAD"):
     net = _z(git(repo, "diff", "--name-only", "--no-renames", "-z", f"{head}...{worker_sha}"))
     history = git(repo, "log", "--format=", "--name-only", "--no-renames", "--diff-merges=dense-combined", "-z",
                   worker_sha, f"^{head}", *([f"^{base_sha}"] if base_sha else []))
-    return set(net) | {path.strip("\n") for path in _z(history) if path.strip("\n")}
+    return set(net) | set(_z(history))
 
 
 def _declared_commit_paths(repo, project, job, job_id, base_sha):
@@ -1266,8 +1266,8 @@ def _declared_commit_paths(repo, project, job, job_id, base_sha):
     declared = _declared_paths(repo, project, job, job_id)
     found = set()
     for sha in git(repo, "rev-list", f"{base_sha}..HEAD").splitlines():
-        shown = git(repo, "show", "--format=", "--name-only", "--no-renames", "--diff-merges=dense-combined", "-z", sha)
-        paths = {path.strip("\n") for path in _z(shown) if path.strip("\n")}
+        # -m: a merge is compared with each parent; a combined diff hides what one parent brought in.
+        paths = set(_z(git(repo, "diff-tree", "-m", "-r", "--no-commit-id", "--name-only", "--no-renames", "-z", sha)))
         if any(path == out or path.startswith(out + "/") for path in paths for out in declared):
             found |= paths
     return found
@@ -1282,7 +1282,7 @@ def _trailer_paths(repo, base_sha, job_id):
     if not own:
         return None
     shown = git(repo, "show", "--format=", "--name-only", "--no-renames", "-z", *own)
-    return {path.strip("\n") for path in _z(shown) if path.strip("\n")}
+    return set(_z(shown))
 
 
 def _supporting_media(repo, project, handoff):
