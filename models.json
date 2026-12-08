@@ -25,5 +25,6 @@
       "claude": "claude-opus-5-5"
     }
   },
-  "mcp_servers": {}
+  "mcp_servers": {},
+  "review_fallback": ["codex", "claude", "gemini"]
 }
