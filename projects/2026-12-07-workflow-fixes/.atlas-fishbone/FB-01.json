@@ -1,0 +1,41 @@
+{
+  "attempt": "ctx_fa3bf7a75436",
+  "criteria": {
+    "AC-02": "AC-02: C1+C2 integration: isolated and shared integration verify freshness and scope on the worker's original committed files, then persist only approved repairs with a ## Auto-fixes section and hash the final evidence, so the receipt matches; a worker with separate work and handoff commits integrates without manual squash; an extra committed path outside declared outputs, handoff and evidence is rejected even when the handoff omits it.",
+    "AC-03": "AC-03: C3: the predecessor dispatch is recorded at retry launch; with several settled attempts and a cleared current pointer, lookup picks the newest by start time for the exact run and task and records the choice; atlas approval collects the new attempt's verdict for the frozen candidate, while a different candidate or a retired attempt's report cannot approve."
+  },
+  "files": {
+    "handoffs/HANDOFF-FB-01.md": "e1cf2fc8c7bd65addd842b1fe5f2f012f7645825c72d888926b5ed8b00348e43",
+    "repo:bin/atlas_wave.py": "8094089ee9bdce5d881108dac4c37db7167378378c63cb17993068f2ebbf3c64",
+    "repo:tests/test_pr2_checkout.py": "688ff1ae45c8682c551329ef2f6c9c34439cc5f73604f3e6ca66814f9e3c2ed3",
+    "repo:tests/test_wf_wave.py": "f690eb56d2c9e65dcc24f44b2132f9faf337b46e1fee4a9a0054264568316b4f",
+    "verification/evidence/FB-01.md": "ad1a5d5b52c9e6198ce4a6df1cdd399f67d58ab0a7b876f1b36bc7c866ab0747"
+  },
+  "job": {
+    "ac": [
+      "AC-02",
+      "AC-03"
+    ],
+    "check": "python3 -m pytest -q tests/test_wf_wave.py",
+    "id": "FB-01",
+    "needs": {
+      "FB-05": "Call atlas_handoff_fix.normalize in the integration hook.",
+      "FB-08": "plan_vendors uses atlas_vendors.",
+      "FB-09": "Keep the aligned suite green.",
+      "FB-10": "Keep the aligned suite green."
+    },
+    "outputs": [
+      "repo:bin/atlas_wave.py",
+      "repo:tests/test_wf_wave.py",
+      "repo:tests/test_pr2_checkout.py"
+    ],
+    "owner": "Forge",
+    "title": "Wave integration hook with retry lineage"
+  },
+  "prerequisites": {
+    "FB-05": "874e80460e353ef5211e2a77d8f999e3807ad25921e2e08cef455d2ce1f9d5fe",
+    "FB-08": "7e43215add9e7acecc3878273b07de6bedd797ec566650bf8173f9375c847068",
+    "FB-09": "59b1968516ae5fa32f796c9f981aa0673a6d93f5ddc1049ed2ef2718646f2ed5",
+    "FB-10": "e82f70da6f4d6a11b705451a65d6797f5e2fd3236c09bfb7dac15cba59bcaf8c"
+  }
+}

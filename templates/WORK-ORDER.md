@@ -27,7 +27,7 @@ Before implementation, verify the listed skills and any additional skills requir
 ## Outputs
 - Project dir, relative to the repo root: `projects/<YYYY-MM-DD-slug>`. Write the handoff, evidence, and outputs there inside your own checkout.
 - Declared outputs (project-relative): `<artifacts/…>`
-- Code jobs: write `artifacts/<FB-ID>.md` with the files changed. If you are in your own worktree, commit your declared outputs, handoff and evidence on your branch before reporting completion. Atlas merges that commit.
+- Code jobs: write `artifacts/<FB-ID>.md` with the files changed. If you are in your own worktree, commit your declared outputs, handoff and evidence on your branch before reporting completion. Atlas merges that commit. If you work in the shared checkout, end each commit message with the trailer line `Atlas-Job: <FB-ID>` so Atlas can tell your commits from others'.
 
 ## Check
 `<one command or one observable step, < 2 min>`
