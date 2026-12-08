@@ -178,6 +178,12 @@ def plan_vendors(kit_root, installed, jobs=None):
         writers = [(role, agent) for role, agent in writers if role not in {"gauge", "atlas"}]
         planned = [agent or authors.get(role) or "antigravity" for role, agent in writers]
         pinned = {model_vendor(agent) for _role, agent in writers if agent}
+        # Record only the roles on the board: lint holds the reviewer against every recorded author.
+        shown = {role: authors[role] for role, agent in writers if not agent and role in authors}
+        for role, agent in writers:
+            if agent:
+                shown.setdefault(role, agent)
+        authors = shown
     author_vendors = {model_vendor(agent) for agent in planned}
     gauge = (profiles.get("gauge") or {}).get("agent") or "antigravity"
 
@@ -547,18 +553,59 @@ def _start_time(native):
     return native.get("dispatchedAt") or native.get("createdAt") or ""
 
 
-def _record_report(project, entry, dispatch, before=None):
-    """A3: pin the report bytes to the attempt that settled them; the first record wins.
+def _report_path(project, entry):
+    return fishbone.local_path(project, entry["report"]) if entry.get("report") else None
 
-    `before` (a successor's start time, UTC) limits the record to bytes written before that attempt.
+
+def _record_report(project, entry, dispatch):
+    """A3: pin what a retired or failed attempt left behind (None: no report); the first record wins.
+
+    Only for bytes that cannot be a successor's. Such a record never authorizes an approval.
     """
+    report = _report_path(project, entry)
     hashes = dict(entry.get("report_sha256") or {})
-    if entry.get("report") and dispatch not in hashes:
-        report = fishbone.local_path(project, entry["report"])
-        if report.is_file() and (before is None or before and datetime.fromtimestamp(
-                report.stat().st_mtime, timezone.utc).strftime("%Y-%m-%d %H:%M:%S") < before):
-            hashes[dispatch] = hashlib.sha256(report.read_bytes()).hexdigest()
-            entry["report_sha256"] = hashes
+    if report and dispatch not in hashes:
+        hashes[dispatch] = hashlib.sha256(report.read_bytes()).hexdigest() if report.is_file() else None
+        entry["report_sha256"] = hashes
+
+
+def find_completion(orca, run, dispatch, task, assignee, report):
+    """The attempt's own succeeded worker_done for this report, or None."""
+    # P3-R4: inbox has no cursor, so widen the window until the completion shows up.
+    for limit in (100, 200, 400, 800, 1600):
+        messages = read_orca(orca, "inbox", "--run", run, "--limit", str(limit)).get("messages", [])
+        for message in messages:
+            if (message.get("type") != "worker_done" or message.get("run_id") != run
+                    or not assignee or message.get("from_handle") != assignee):
+                continue
+            payload = decode_receipt(message.get("payload") or "{}")
+            if (payload.get("dispatchId"), payload.get("taskId"), payload.get("outcome"),
+                    payload.get("reportPath")) == (dispatch, task, "succeeded", str(report)):
+                return message
+        if len(messages) < limit:
+            return None
+    return None
+
+
+def _bind_report(orca, project, entry, run, dispatch, task, assignee):
+    """A3: pin the report to the attempt that settled it, only if untouched since its worker_done."""
+    report = _report_path(project, entry)
+    if not report or dispatch in (entry.get("report_message") or {}):
+        return
+    message = find_completion(orca, run, dispatch, task, assignee, report)
+    if not message or not report.is_file():
+        return
+    try:
+        sent = datetime.fromisoformat(str(message.get("created_at")).replace("Z", "+00:00"))
+    except ValueError:
+        return
+    sent = sent if sent.tzinfo else sent.replace(tzinfo=timezone.utc)
+    data = report.read_bytes()
+    # Orca stamps messages to the second.
+    if report.stat().st_mtime >= sent.timestamp() + 1:
+        return
+    entry["report_message"] = {**(entry.get("report_message") or {}), dispatch: message["id"]}
+    entry["report_sha256"] = {**(entry.get("report_sha256") or {}), dispatch: hashlib.sha256(data).hexdigest()}
 
 
 def recover_dispatch(orca, project, job, entry):
@@ -641,7 +688,9 @@ def recover_dispatch(orca, project, job, entry):
         native = successor.get("dispatch") or {}
         if (native.get("id"), native.get("runId"), native.get("taskId"),
                 native.get("retryOfDispatchId")) == (latest, run, row["id"], dispatch):
-            _record_report(project, entry, dispatch, before=_start_time(native))
+            report = _report_path(project, entry)
+            if report and not report.is_file():  # otherwise the bytes may already be the successor's
+                _record_report(project, entry, dispatch)
             lineage = {"previous_dispatches": [*entry.get("previous_dispatches", []), dispatch],
                        "completion_message": None, "report_digest": None, "verdict": None}
             entry.update(lineage)
@@ -669,10 +718,13 @@ def recover_dispatch(orca, project, job, entry):
     }
     if chosen:
         recovered["chosen_dispatch"] = chosen
-    if native.get("status") in {"completed", "failed"}:
+    if native.get("status") == "completed" and recovered["outcome"] == "succeeded":
+        _bind_report(orca, project, entry, run, latest, row["id"], recovered["assignee"])
+    elif native.get("status") in {"failed", "stopped"} and recovered["liveness"] == "exited":
         _record_report(project, entry, latest)
-    if entry.get("report_sha256"):
-        recovered["report_sha256"] = entry["report_sha256"]
+    for key in ("report_sha256", "report_message"):
+        if entry.get(key):
+            recovered[key] = entry[key]
     wt_path = _extract_worktree_path(observation)
     wt_id = _native_worktree_id(observation)
     if wt_id:
@@ -686,9 +738,14 @@ def recover_dispatch(orca, project, job, entry):
         spec = (row.get("spec") or "").strip().encode("utf-8")
         if hashlib.sha256(spec).hexdigest() != entry["spec_digest"]:
             raise ValueError(f"dispatch {latest} has a different review order")
-    provider_model = (projection.get("provider") or {}).get("model")
-    if provider_model:
-        recovered["model"] = provider_model
+    provider = projection.get("provider") or {}
+    if provider.get("id"):
+        recovered["agent"] = provider["id"]
+    elif lineage:
+        recovered["agent"] = "unknown"  # never inherit the predecessor's vendor
+    # A predecessor's model must not outlive its agent: model_vendor reads the model first.
+    if provider.get("model") or lineage or recovered.get("agent", entry.get("agent")) != entry.get("agent"):
+        recovered["model"] = provider.get("model")
     return recovered
 
 
@@ -896,8 +953,9 @@ def run_wave(project, kit_root, orca, only=None, retry=False, dry_run=False, ite
                              previous_dispatches=[*old.get("previous_dispatches", []), old["dispatch"]])
                 # Anything in the report now was written by the attempt being retired.
                 _record_report(project, old, old["dispatch"])
-            if old.get("report_sha256"):
-                entry["report_sha256"] = old["report_sha256"]
+            for key in ("report_sha256", "report_message"):
+                if old.get(key):
+                    entry[key] = old[key]
             if not start.get("review_binding"):
                 digest = order_digest(project, job)
                 launches, failures = retry_counts(project, job, old) if old else (0, 0)
@@ -1070,13 +1128,18 @@ def integrate_job(project: Path, job_id: str, orca: str, verify_handoff, ref=Non
 
             # 3. Merge exact SHA idempotently (R2.3).
             if not pending:
+                # Already in HEAD (hand merge, or a crash after ours): prove its scope before closing.
+                before = _merged_from(repo, base_sha, worker_sha)
+                if not before:
+                    raise ValueError(f"{job_id}: cannot tell which commits are the worker's: no pinned base")
+                fix = _checked_fix(project, repo, project, job, job_id, entry,
+                                   _committed_paths(repo, base_sha, worker_sha, before))
                 integ.setdefault("merged_by", "already-ancestor")
                 integ["state"] = "merged"
                 integ["worker_sha"] = worker_sha
                 entry["integration"] = integ
                 save()
                 # A hand-resolved merge still gets its format repairs.
-                fix = _checked_fix(project, repo, project, job, job_id, entry)
                 if fix.fixes:
                     _persist_fix(project, job_id, fix, verify_handoff, native["dispatch"], state)
                     paths = [(project / name).relative_to(repo).as_posix() for name in
@@ -1108,6 +1171,8 @@ def integrate_job(project: Path, job_id: str, orca: str, verify_handoff, ref=Non
 
         if not isolated:
             committed = _trailer_paths(repo, entry.get("base_sha"), job_id)
+            if committed is None:
+                _require_uncommitted_handoff(repo, project, job, job_id, entry.get("base_sha"))
             fix = _checked_fix(project, repo, project, job, job_id, entry, committed)
             _persist_fix(project, job_id, fix, verify_handoff, native["dispatch"], state, stage=False)
             _handoff_commit(repo, project, job, job_id, _supporting_media(repo, project, fix.handoff))
@@ -1140,11 +1205,36 @@ def _z(output):
     return [part for part in output.split("\0") if part]
 
 
-def _committed_paths(repo, base_sha, worker_sha):
+def _merged_from(repo, base_sha, worker_sha):
+    """What HEAD had just before it took the worker's commit in; the pinned base after a fast-forward."""
+    since = [f"^{base_sha}"] if base_sha else []
+    for line in git(repo, "rev-list", "--first-parent", "--parents", "HEAD", *since).splitlines():
+        parents = line.split()[1:]
+        if worker_sha in parents[1:]:
+            return parents[0]
+    return base_sha
+
+
+def _require_uncommitted_handoff(repo, project, job, job_id, base_sha):
+    """A2: without a trailer commit, the only accepted handoff is one Atlas commits itself."""
+    if not base_sha:
+        return
+    declared = _declared_paths(repo, project, job, job_id)
+
+    def ours(paths):
+        return any(path == out or path.startswith(out + "/") for path in paths for out in declared)
+
+    committed = _z(git(repo, "log", "--format=", "--name-only", "--no-renames", "-z", f"{base_sha}..HEAD"))
+    if ours(path.strip("\n") for path in committed) or not ours(_dirty_paths(repo, _atlas_excludes(repo, project))):
+        raise ValueError(f"{job_id}: cannot check scope: commit the work with the trailer 'Atlas-Job: {job_id}', "
+                         "or leave the declared files uncommitted")
+
+
+def _committed_paths(repo, base_sha, worker_sha, head="HEAD"):
     """Every path the worker's commits touched, including ones a later commit reverted."""
-    net = _z(git(repo, "diff", "--name-only", "--no-renames", "-z", f"HEAD...{worker_sha}"))
+    net = _z(git(repo, "diff", "--name-only", "--no-renames", "-z", f"{head}...{worker_sha}"))
     history = git(repo, "log", "--format=", "--name-only", "--no-renames", "--diff-merges=dense-combined", "-z",
-                  worker_sha, "^HEAD", *([f"^{base_sha}"] if base_sha else []))
+                  worker_sha, f"^{head}", *([f"^{base_sha}"] if base_sha else []))
     return set(net) | {path.strip("\n") for path in _z(history) if path.strip("\n")}
 
 
@@ -1262,7 +1352,7 @@ def _handoff_commit(repo, project, job, job_id, media=()):
     if not dirty:
         return None
     git(repo, "add", "--", *dirty)
-    git(repo, "commit", "-q", "-m", f"atlas: {job_id} handoff", "--", *dirty)
+    git(repo, "commit", "-q", "-m", f"atlas: {job_id} handoff", "-m", f"Atlas-Job: {job_id}", "--", *dirty)
     return git(repo, "rev-parse", "HEAD")
 
 

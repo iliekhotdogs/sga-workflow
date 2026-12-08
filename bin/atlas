@@ -1565,7 +1565,7 @@ def cmd_plan_vendors(args) -> int:
                 atomic_write_text(board_path, json.dumps(board, indent=2) + "\n")
             print(json.dumps(gate, indent=2) if args.json else f"Reviewer gate resolved: {args.resolve}")
             return 0
-        plan = wave.plan_vendors(KIT_ROOT, wave.installed_agents(orca))
+        plan = wave.plan_vendors(KIT_ROOT, wave.installed_agents(orca), jobs=board["jobs"])
         board["vendors"] = plan
         atomic_write_text(board_path, json.dumps(board, indent=2) + "\n")
         if plan["reviewer"] is None:
@@ -1692,6 +1692,29 @@ def _review_key(entries):
     return next((key for key in ("REVIEW-2", "REVIEW-1") if key in entries), None)
 
 
+def recorded_owner_questions(project, entries):
+    """Owner questions on the latest review, else in the review orders (a review may never have started)."""
+    found = (entries.get(_review_key(entries)) or {}).get("owner_questions")
+    return found or [list(question) for path in sorted((project / "orders").glob("REVIEW-*.md"))
+                     for question in owner_check.split_checks(path.read_text(encoding="utf-8"))[1]]
+
+
+def owner_only_decision(project, entries, candidate, questions):
+    """The owner skipped the Gauge review: delivery still needs their yes. Returns why not, or None."""
+    key = _review_key(entries) or "REVIEW-1"
+    run_id = next((entry["run_id"] for entry in entries.values() if entry.get("run_id")), None)
+    if not run_id:
+        return "Owner gate cannot be opened: no recorded Orca run"
+    entry = {"candidate": candidate, "round": int(key.rsplit("-", 1)[1]), "owner_questions": questions,
+             "run_id": run_id}
+    orca = resolve_orca_bin()
+    ensure_owner_gate(project, orca, key, entry)
+    with file_lock(project / wave.LEDGER):
+        gate = read_owner_gate(project, orca, run_id)
+    valid, reason = owner_check.approval_decision("APPROVED", candidate, gate, candidate, entry["round"], True)
+    return None if valid else f"{reason} (gate {gate['gate_id']})"
+
+
 def cmd_deliver(args) -> int:
     project = Path(args.project_dir).resolve()
 
@@ -1714,7 +1737,11 @@ def cmd_deliver(args) -> int:
         approval = None
         skipped = (run.get("reviewer_gate") or {}).get("resolution") == "skip"
         ledger = wave.read_ledger(project / wave.LEDGER)
-        owner_checks = (ledger.get(_review_key(ledger)) or {}).get("owner_questions")
+        owner_checks = recorded_owner_questions(project, ledger)
+        if skipped and owner_checks:
+            problem = owner_only_decision(project, ledger, candidate, owner_checks)
+            if problem:
+                return emit({"status": "error", "message": problem}, 2)
         if not skipped and (not args.no_review or owner_checks or fishbone.brief_route(project) == "Big"):
             code, verdict = verify_candidate_approval(project)
             if code != 0:
@@ -1762,37 +1789,28 @@ def verify_candidate_approval(project_dir: Path) -> Tuple[int, dict]:
         native = wave.recover_dispatch(resolve_orca_bin(), project_dir, key, entry)
         if native["dispatch_status"] != "completed" or native["outcome"] != "succeeded":
             raise ValueError("The bound reviewer has not completed successfully")
-        vendor = wave.model_vendor(entry["agent"], native.get("model") or entry.get("model"))
+        # A native retry may run another agent: judge the dispatch that wrote the report.
+        vendor = wave.model_vendor(native.get("agent") or entry["agent"],
+                                   native["model"] if "model" in native else entry.get("model"))
         accepted = ((fishbone.vendor_plan(project_dir) or {}).get("reviewer") or {}).get("accepted_same_vendor")
         if vendor == "unknown" or vendor in review_authors(state, entries, project_dir) and not accepted:
             raise ValueError("Reviewer is not independent of the recorded authors")
         report = fishbone.local_path(project_dir, entry["report"])
-        completion_message = entry.get("completion_message")
-        # P3-R4: inbox has no cursor, so widen the window until the completion shows up.
-        for limit in (100, 200, 400, 800, 1600):
-            if completion_message:
-                break
-            inbox = wave.read_orca(resolve_orca_bin(), "inbox", "--run", native["run_id"], "--limit", str(limit))
-            for message in inbox.get("messages", []):
-                if (message.get("type") != "worker_done" or message.get("run_id") != native["run_id"]
-                        or not native.get("assignee") or message.get("from_handle") != native["assignee"]):
-                    continue
-                payload = wave.decode_receipt(message.get("payload") or "{}")
-                if (payload.get("dispatchId"), payload.get("taskId"), payload.get("outcome"),
-                    payload.get("reportPath")) == (native["dispatch"], native["task_id"], "succeeded", str(report)):
-                    completion_message = message.get("id")
-                    break
-            if len(inbox.get("messages", [])) < limit:
-                break
+        # recover_dispatch records this only for a report untouched since its attempt's worker_done.
+        completion_message = (native.get("report_message") or {}).get(native["dispatch"])
         if not completion_message:
-            raise ValueError("review completion not found in the last 1600 run messages")
+            raise ValueError("Report provenance unknown: review completion not found in the last 1600 run "
+                             "messages, or the report changed after it")
         digest = fishbone.read_digest(report)
         if entry.get("report_digest") and (entry["report_digest"] != digest or entry["dispatch"] != native["dispatch"]):
             raise ValueError("The collected review report or dispatch changed")
         # A3: the report must be the bytes this attempt settled, never a retired attempt's.
         hashes = entry.get("report_sha256") or {}
-        retired = {hashes.get(old) for old in entry.get("previous_dispatches") or []}
-        if digest in retired:
+        previous = entry.get("previous_dispatches") or []
+        unknown = [old for old in previous if old not in hashes]
+        if unknown:
+            raise ValueError(f"Report provenance unknown: no recorded report hash for retired {', '.join(unknown)}")
+        if digest in {hashes[old] for old in previous}:
             raise ValueError("The review report is unchanged from a retired attempt")
         if hashes.get(native["dispatch"]) != digest:
             raise ValueError("The review report changed after the reviewer finished")

@@ -117,7 +117,9 @@ elif verb == "inbox":
     review = tasks["task_review-1"]
     report = next(line for line in review["spec"].splitlines() if "Write only " in line)
     report = report.split("Write only ", 1)[1].split(", starting", 1)[0]
+    import time  # real Orca stamps every message
     respond(messages=[dict(id="msg-review", type="worker_done", run_id=review["run_id"],
+                           created_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                            from_handle="reviewer", payload=json.dumps(dict(
                                dispatchId=review["dispatch_id"], taskId=review["id"], outcome="succeeded",
                                reportPath=os.environ.get("FAKE_REPORT_PATH", report))))])

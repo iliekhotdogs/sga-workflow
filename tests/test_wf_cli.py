@@ -1,7 +1,9 @@
 """FB-03: CLI wiring for reviewer fallback, retried reviews, freeze exclusions, resume state and owner checks."""
 
 import json
+import os
 import sys
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -16,6 +18,8 @@ import atlas_state  # noqa: E402
 
 # The shared fake has no gate-list and can reject only the next launch; add both here.
 _BODY, _END = harness.FAKE_ORCA.rsplit('fail(f"unexpected {args}")', 1)
+_BODY = _BODY.replace('"provider": {"model": d.get("model")}',
+                      '"provider": {"id": d.get("provider"), "model": d.get("model")}')
 FAKE = _BODY.replace(
     'if state.get("reject_next_start"):',
     'if state.get("reject_next_start") or flag("--agent") in state.get("reject_agents", []):') + '''
@@ -140,6 +144,77 @@ class RetryTests(Base):
         rig.complete("REVIEW-1", report(candidate) + "second attempt\n")
         code, data = rig.approval()
         self.assertEqual((code, data["code"], data.get("dispatch")), (0, "APPROVED", new["dispatch"]), data)
+
+
+class ProvenanceTests(Base):
+    def reviewed(self):
+        rig = self.make()
+        candidate = rig.ready()
+        rig.atlas("review", rig.project)
+        return rig, candidate
+
+    def test_report_edited_after_worker_done_is_rejected_by_the_first_approval(self):
+        rig, candidate = self.reviewed()
+        path = rig.complete("REVIEW-1", report(candidate, verdict="CHANGES_REQUIRED"))
+        sent = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        rig.update(lambda s: s["inbox"][-1].update(created_at=sent))
+        later = time.time() + 60
+        path.write_text(report(candidate), encoding="utf-8")
+        os.utime(path, (later, later))
+        code, data = rig.approval()
+        self.assertNotEqual(code, 0, data)
+        self.assertIn("provenance", data["message"])
+
+    def test_missing_retired_hash_blocks_approval(self):
+        rig, candidate = self.reviewed()
+        rig.complete("REVIEW-1", report(candidate))
+        ledger = rig.ledger()
+        ledger["REVIEW-1"]["previous_dispatches"] = ["ctx_unseen"]
+        (rig.project / ".atlas" / "wave.json").write_text(json.dumps(ledger), encoding="utf-8")
+        code, data = rig.approval()
+        self.assertNotEqual(code, 0, data)
+        self.assertIn("ctx_unseen", data["message"])
+
+    def test_independence_uses_the_replacement_dispatch_provider(self):
+        rig, candidate = self.reviewed()
+        rig.complete("REVIEW-1", report(candidate))
+        dispatch = rig.ledger()["REVIEW-1"]["dispatch"]
+        rig.update(lambda s: s["dispatches"][dispatch].update(provider="codex", model=None))
+        code, data = rig.approval()
+        self.assertNotEqual(code, 0, data)
+        self.assertIn("not independent", data["message"])
+
+
+class PlanTests(Base):
+    PINNED = False  # the committed roles are what picked Codex to review a Codex-pinned Forge job
+
+    def test_codex_pinned_forge_gets_another_vendor(self):
+        rig = self.make(forge("FB-01", agent="codex"))
+        result, data = rig.json("plan-vendors", rig.project, "--json")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotEqual(data["reviewer"]["vendor"], "openai")
+        self.assertTrue(rig.json("fishbone", "lint", rig.project, "--json")[1]["valid"])
+
+
+class SkipTests(Base):
+    def test_reviewer_skip_still_needs_the_owner_yes(self):
+        rig = self.make()
+        rig.ready(checks=GAUGE + OWNER)
+        rig.update(lambda s: s.__setitem__("reject_agents", ["antigravity", "claude"]))
+        self.assertEqual(rig.atlas("review", rig.project).returncode, 2)
+        self.assertEqual(rig.atlas("plan-vendors", rig.project, "--resolve", "skip").returncode, 0)
+        blocked = rig.atlas("deliver", rig.project)
+        self.assertEqual(blocked.returncode, 2, blocked.stdout)
+        self.assertIn("Owner gate", blocked.stdout)
+        gate = rig.run_state()["owner_gate"]["gate_id"]
+        rig.answer(gate, "yes")
+        delivered = rig.atlas("deliver", rig.project)
+        self.assertEqual(delivered.returncode, 0, delivered.stdout + delivered.stderr)
+
+    def test_no_review_flag_does_not_drop_owner_checks_never_reviewed(self):
+        rig = self.make()
+        rig.ready(checks=GAUGE + OWNER)
+        self.assertEqual(rig.atlas("deliver", rig.project, "--no-review").returncode, 2)
 
 
 class FreezeTests(Base):

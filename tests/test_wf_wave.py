@@ -137,6 +137,20 @@ class IsolatedTests(IntegrationBase):
         self.assert_rejected("artifacts/shot.png")
 
 
+    def test_hand_merged_branch_is_still_scope_checked(self):
+        for fast_forward in (False, True):
+            with self.subTest(fast_forward=fast_forward):
+                if fast_forward:
+                    self.tearDown()
+                    self.setUp()
+                self.play()
+                self.write("artifacts/extra.md", "sneaky")
+                self.commit("work", *self.WORK, *self.HANDOFF, "artifacts/extra.md")
+                branch = self.rig.ledger()["FB-01"]["branch"]
+                git(self.rig.repo, "merge", "-q", "--ff-only" if fast_forward else "--no-ff", "-m", "hand", branch)
+                self.assert_rejected("artifacts/extra.md")
+
+
 class SharedTests(IntegrationBase):
     jobs = 1
 
@@ -151,6 +165,18 @@ class SharedTests(IntegrationBase):
         self.commit("handoff", "handoffs/HANDOFF-FB-01.md", trailer=True)
         self.assertEqual(self.resume(), {})
         self.assert_closed_with_matching_receipt()
+
+    def test_committed_handoff_without_the_trailer_is_rejected(self):
+        self.play()
+        self.write("artifacts/extra.md", "sneaky")
+        self.commit("work", "artifacts/fb-01.md", "artifacts/extra.md", "handoffs/HANDOFF-FB-01.md",
+                    "verification/evidence/FB-01.md")
+        self.assert_rejected("Atlas-Job: FB-01")
+
+    def test_partly_committed_handoff_without_the_trailer_is_rejected(self):
+        self.play()
+        self.commit("work", "artifacts/fb-01.md")
+        self.assert_rejected("Atlas-Job: FB-01")
 
     def test_undeclared_worker_commit_is_rejected(self):
         self.play()
@@ -178,10 +204,17 @@ class SharedTests(IntegrationBase):
 class FakeNative:
     """Answers the read-only Orca verbs recover_dispatch uses."""
 
-    def __init__(self, current=None, **dispatches):
+    def __init__(self, current=None, report=None, done="2099-01-01T00:00:00Z", **dispatches):
         self.current, self.dispatches = current, dispatches  # id -> (start time, predecessor)
+        self.report, self.done = report, done
 
     def __call__(self, orca, verb, *args):
+        if verb == "inbox":
+            return {"messages": [{
+                "id": f"msg_{d}", "type": "worker_done", "run_id": "run_1", "from_handle": f"term_{d}",
+                "created_at": self.done, "payload": json.dumps({
+                    "dispatchId": d, "taskId": "task_1", "outcome": "succeeded", "reportPath": str(self.report)})}
+                for d in self.dispatches]}
         if verb == "task-list":
             return {"runId": "run_1", "tasks": [{"id": "task_1", "task_title": "T", "run_id": "run_1",
                                                  "dispatch_id": self.current, "spec": "order"}]}
@@ -192,8 +225,10 @@ class FakeNative:
         ident = args[args.index("--dispatch") + 1]
         started, previous = self.dispatches[ident]
         return {"dispatch": {"id": ident, "runId": "run_1", "taskId": "task_1", "status": "completed",
-                             "dispatchedAt": started, "retryOfDispatchId": previous},
-                "projection": {"outcome": "succeeded", "liveness": {"verdict": "exited"}}}
+                             "dispatchedAt": started, "retryOfDispatchId": previous,
+                             "assigneeHandle": f"term_{ident}"},
+                "projection": {"outcome": "succeeded", "liveness": {"verdict": "exited"},
+                               "provider": {"id": "codex" if previous else "claude", "model": None}}}
 
 
 class LineageTests(unittest.TestCase):
@@ -242,17 +277,38 @@ class LineageTests(unittest.TestCase):
         self.report.write_text("verdict", encoding="utf-8")
         digest = hashlib.sha256(b"verdict").hexdigest()
         entry = self.entry(dispatch="ctx_a", report="qa/report.md")
-        entry.update(self.recover(FakeNative(ctx_a=("2026-12-07 09:00:00", None)), entry))
+        entry.update(self.recover(FakeNative(report=self.report, ctx_a=("2026-12-07 09:00:00", None)), entry))
         self.assertEqual(entry["report_sha256"], {"ctx_a": digest})
-        native = FakeNative(ctx_a=("2026-12-07 09:00:00", None), ctx_b=("2026-12-07 10:00:00", "ctx_a"))
+        self.assertEqual(entry["report_message"], {"ctx_a": "msg_ctx_a"})
+        native = FakeNative(report=self.report, ctx_a=("2026-12-07 09:00:00", None),
+                            ctx_b=("2026-12-07 10:00:00", "ctx_a"))
         entry.update(self.recover(native, entry))
         self.assertEqual(entry["report_sha256"], {"ctx_a": digest, "ctx_b": digest})
 
-    def test_unobserved_predecessor_report_older_than_the_retry_is_retired(self):
-        self.report.write_text("verdict", encoding="utf-8")
-        native = FakeNative(ctx_a=("2020-01-01 00:00:00", None), ctx_b=("2099-01-01 00:00:00", "ctx_a"))
+    def test_report_written_after_worker_done_is_not_pinned(self):
+        self.report.write_text("edited later", encoding="utf-8")
+        native = FakeNative(report=self.report, done="2020-01-01T00:00:00Z", ctx_a=("2019-12-31 09:00:00", None))
         found = self.recover(native, self.entry(dispatch="ctx_a", report="qa/report.md"))
-        self.assertEqual(set(found["report_sha256"]), {"ctx_a", "ctx_b"})
+        self.assertNotIn("ctx_a", found.get("report_sha256") or {})
+
+    def test_unobserved_predecessor_report_stays_unknown(self):
+        self.report.write_text("verdict", encoding="utf-8")
+        # Successor start times, old or new, never decide who wrote the bytes.
+        for started in ("2020-01-01 00:00:00", "2099-01-01 00:00:00"):
+            native = FakeNative(report=self.report, ctx_a=("2019-01-01 00:00:00", None), ctx_b=(started, "ctx_a"))
+            found = self.recover(native, self.entry(dispatch="ctx_a", report="qa/report.md"))
+            self.assertEqual(set(found["report_sha256"]), {"ctx_b"})
+
+    def test_predecessor_without_a_report_is_known_to_have_none(self):
+        native = FakeNative(report=self.report, ctx_a=("2026-12-07 09:00:00", None),
+                            ctx_b=("2026-12-07 10:00:00", "ctx_a"))
+        found = self.recover(native, self.entry(dispatch="ctx_a", report="qa/report.md"))
+        self.assertEqual(found["report_sha256"], {"ctx_a": None})
+
+    def test_native_retry_reports_the_replacement_provider(self):
+        native = FakeNative(ctx_a=("2026-12-07 09:00:00", None), ctx_b=("2026-12-07 10:00:00", "ctx_a"))
+        found = self.recover(native, self.entry(dispatch="ctx_a", agent="claude", model="claude-opus-5-5"))
+        self.assertEqual((found["agent"], found["model"]), ("codex", None))
 
 
 class RetryLaunchTests(unittest.TestCase):

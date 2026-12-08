@@ -116,28 +116,38 @@ class VendorTests(unittest.TestCase):
         result, data = self.rig.json("plan-vendors", self.rig.project, "--json")
         return result, data
 
+    def assert_independent(self, data):
+        """The reserved reviewer's vendor wrote none of the board's jobs."""
+        vendors = {"codex": "openai", "claude": "anthropic", "antigravity": "google"}
+        authors = {vendors[data["authors"][job["owner"].lower()]] for job in self.rig.board["jobs"]}
+        self.assertNotIn(data["reviewer"]["vendor"], authors)
+
     def test_reserve_third_vendor(self):
         self.rig = Rig(board(forge("FB-01")))
         result, data = self.plan()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(data["reviewer"], {"agent": "claude", "model": "claude-opus-5-5", "vendor": "anthropic"})
+        # Only Forge (openai) is on the board, so Gauge's own vendor is free.
+        self.assertEqual(data["reviewer"], {"agent": "antigravity", "model": "gemini-4-neon-high", "vendor": "google"})
+        self.assert_independent(data)
         saved = json.loads((self.rig.project / "FISHBONE.json").read_text())["vendors"]
-        self.assertEqual(saved["reviewer"]["vendor"], "anthropic")
+        self.assertEqual(saved["reviewer"]["vendor"], "google")
         self.assertEqual(saved["authors"]["forge"], "codex")
         self.assertEqual(self.rig.calls("worker-start"), [])  # no probe launch
         self.assertTrue(self.rig.json("fishbone", "lint", self.rig.project, "--json")[1]["valid"])
 
     def test_two_vendors_reassign_authors(self):
-        self.rig = Rig(board(forge("FB-01", owner="Scout")))
+        # Both installed vendors write, so someone has to move to free one for review.
+        self.rig = Rig(board(forge("FB-01", owner="Scout"), forge("FB-02")))
         self.rig.update(lambda s: s.__setitem__("installed", ["codex", "antigravity", "claude-agent-teams"]))
         result, data = self.plan()
         self.assertEqual(data["reviewer"]["agent"], "antigravity")
         self.assertEqual(set(data["authors"].values()), {"codex"})
+        self.assert_independent(data)
         self.assertTrue(self.rig.json("fishbone", "lint", self.rig.project, "--json")[1]["valid"])
         self.rig.commit("vendors")
         self.rig.atlas("wave", self.rig.project)
-        start, = self.rig.calls("worker-start")
-        self.assertEqual(start[start.index("--agent") + 1], "codex")  # the Scout moved off google
+        agents = [c[c.index("--agent") + 1] for c in self.rig.calls("worker-start")]
+        self.assertEqual(agents, ["codex", "codex"])  # the Scout moved off google
 
     def test_vendor_fallback_and_single_gate(self):
         self.rig = Rig(board(forge("FB-01")))
@@ -162,15 +172,17 @@ class VendorTests(unittest.TestCase):
 
     def test_reserved_reviewer_launch_failure_gates_once(self):
         self.rig = rig = ReviewRig(board(forge("FB-01")))
-        self.plan()
+        _result, data = self.plan()
+        self.assert_independent(data)
         rig.commit("vendors")
         rig.ready()
-        rig.update(lambda s: s.__setitem__("reject_next_start", True))
+        # claude is gone and codex wrote the work: the reserved antigravity is the only reviewer left.
+        rig.update(lambda s: s.update(installed=["codex", "antigravity"], reject_next_start=True))
         for _ in range(2):
             self.assertEqual(rig.atlas("review", rig.project).returncode, 2)
         self.assertEqual(len(rig.calls("gate-create")), 1)
         agents = [c[c.index("--agent") + 1] for c in rig.review_starts()]
-        self.assertEqual(set(agents), {"claude"})  # no fallback to an author vendor
+        self.assertEqual(agents, ["antigravity"])  # no fallback to an author vendor
 
 
 class ReviewTests(unittest.TestCase):
