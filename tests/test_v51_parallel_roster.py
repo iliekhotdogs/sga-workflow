@@ -12,6 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fakebin import write_fake_script
+from test_v5_acceptance import FIXTURE_ROLES, FIXTURE_TIERS, pinned_kit
 
 KIT_ROOT = Path(__file__).resolve().parent.parent
 ATLAS_BIN = str(KIT_ROOT / "bin" / "atlas")
@@ -107,19 +108,20 @@ class TestV51ParallelAndLeanRoster(unittest.TestCase):
     def test_per_dispatch_tier_override_and_invalid_tier_rejection(self):
         ws = self.root / "ws-tier"
         ws.mkdir()
+        atlas_bin = pinned_kit(self.root)
         r_ok = run_atlas([
             "dispatch", "forge", "--workspace", str(ws),
             "--job", "FB-DEEP", "--tier", "deep", "--dry-run", "--json",
-        ])
+        ], atlas_bin=atlas_bin)
         self.assertEqual(r_ok.returncode, 0, r_ok.stderr)
         d_ok = json.loads(r_ok.stdout)
         self.assertEqual(d_ok["model_tier"], "deep")
-        self.assertEqual(d_ok["model"], "gpt-5.3-codex")
+        self.assertEqual(d_ok["model"], FIXTURE_TIERS["deep"][FIXTURE_ROLES["forge"][0]])
 
         r_bad = run_atlas([
             "dispatch", "forge", "--workspace", str(ws),
             "--job", "FB-BAD", "--tier", "nonexistent-tier", "--dry-run",
-        ])
+        ], atlas_bin=atlas_bin)
         self.assertEqual(r_bad.returncode, 2)
         self.assertIn("not mapped", r_bad.stderr)
 

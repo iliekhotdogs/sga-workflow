@@ -12,9 +12,18 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fakebin import write_fake_script
+from test_v5_acceptance import pinned_kit
 
 KIT_ROOT = Path(__file__).resolve().parent.parent
 ATLAS_BIN = KIT_ROOT / "bin" / "atlas"
+
+
+def setUpModule():
+    """Run every CLI call here against fixture roles, not the owner's live settings."""
+    global ATLAS_BIN
+    temp = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(temp.cleanup)
+    ATLAS_BIN = pinned_kit(temp.name)
 
 
 def run_atlas(*args, env=None):
