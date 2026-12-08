@@ -78,7 +78,8 @@
       ],
       "outputs": [
         "repo:bin/atlas_wave.py",
-        "repo:tests/test_wf_wave.py"
+        "repo:tests/test_wf_wave.py",
+        "repo:tests/test_pr2_checkout.py"
       ],
       "check": "python3 -m pytest -q tests/test_wf_wave.py"
     },
