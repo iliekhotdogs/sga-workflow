@@ -109,9 +109,10 @@
         "AC-08"
       ],
       "outputs": [
-        "repo:RULES.md"
+        "repo:RULES.md",
+        "repo:tests/test_wf_rules.py"
       ],
-      "check": "python3 -c \"t=open('RULES.md').read();import sys;sys.exit(0 if all(s in t for s in ['R-15','2 real jobs','1 change per week','names the 2 failures','CHK-NN: Owner:','Gauge APPROVED']) else 1)\""
+      "check": "python3 -m pytest -q tests/test_wf_rules.py"
     },
     {
       "id": "FB-07",
@@ -127,7 +128,7 @@
       "outputs": [
         "FINAL_DELIVERABLE/before-after.md"
       ],
-      "check": "Run python3 -m pytest -q tests and confirm FINAL_DELIVERABLE/before-after.md has one row per fix C1-C8 with before, after and evidence path."
+      "check": "Run python3 -m pytest -q tests; confirm FINAL_DELIVERABLE/before-after.md has one row per fix C1-C8 with before, after and evidence path, and is at most 60 lines (one page)."
     }
   ]
 }
