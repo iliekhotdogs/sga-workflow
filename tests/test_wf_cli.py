@@ -1,9 +1,7 @@
 """FB-03: CLI wiring for reviewer fallback, retried reviews, freeze exclusions, resume state and owner checks."""
 
 import json
-import os
 import sys
-import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -153,17 +151,32 @@ class ProvenanceTests(Base):
         rig.atlas("review", rig.project)
         return rig, candidate
 
-    def test_report_edited_after_worker_done_is_rejected_by_the_first_approval(self):
+    def test_report_swapped_in_the_completion_second_is_rejected(self):
         rig, candidate = self.reviewed()
         path = rig.complete("REVIEW-1", report(candidate, verdict="CHANGES_REQUIRED"))
-        sent = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        rig.update(lambda s: s["inbox"][-1].update(created_at=sent))
-        later = time.time() + 60
-        path.write_text(report(candidate), encoding="utf-8")
-        os.utime(path, (later, later))
+        path.write_text(report(candidate), encoding="utf-8")  # same second, after settlement
         code, data = rig.approval()
         self.assertNotEqual(code, 0, data)
-        self.assertIn("provenance", data["message"])
+        self.assertIn("changed after", data["message"])
+
+    def test_unsettled_report_is_refused_and_the_review_can_be_rerun(self):
+        rig, candidate = self.reviewed()
+        rig.complete("REVIEW-1", report(candidate), settle=False)
+        old = rig.ledger()["REVIEW-1"]
+        for _ in range(2):  # a later sweep must not adopt whatever is on disk by then
+            code, data = rig.approval()
+            self.assertNotEqual(code, 0, data)
+            self.assertIn("rerun", data["message"])
+            rig.atlas("resume", rig.project)
+        result = rig.atlas("review", rig.project)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        new = rig.ledger()["REVIEW-1"]
+        self.assertNotEqual(new["dispatch"], old["dispatch"])
+        self.assertNotEqual(new["report"], old["report"])
+        self.assertEqual(new["previous_dispatches"], [old["dispatch"]])
+        rig.complete("REVIEW-1", report(candidate) + "again\n")
+        code, data = rig.approval()
+        self.assertEqual((code, data["code"]), (0, "APPROVED"), data)
 
     def test_missing_retired_hash_blocks_approval(self):
         rig, candidate = self.reviewed()
@@ -197,17 +210,29 @@ class PlanTests(Base):
 
 
 class SkipTests(Base):
-    def test_reviewer_skip_still_needs_the_owner_yes(self):
+    def skipped(self, checks):
         rig = self.make()
-        rig.ready(checks=GAUGE + OWNER)
+        candidate = rig.ready(checks=checks)
         rig.update(lambda s: s.__setitem__("reject_agents", ["antigravity", "claude"]))
         self.assertEqual(rig.atlas("review", rig.project).returncode, 2)
         self.assertEqual(rig.atlas("plan-vendors", rig.project, "--resolve", "skip").returncode, 0)
+        return rig, candidate
+
+    def test_skip_with_owner_checks_still_needs_both_approvals(self):
+        rig, candidate = self.skipped(GAUGE + OWNER)
         blocked = rig.atlas("deliver", rig.project)
         self.assertEqual(blocked.returncode, 2, blocked.stdout)
-        self.assertIn("Owner gate", blocked.stdout)
-        gate = rig.run_state()["owner_gate"]["gate_id"]
-        rig.answer(gate, "yes")
+        self.assertIn("Gauge APPROVED", blocked.stdout)
+        rig.update(lambda s: s.__setitem__("reject_agents", []))
+        self.assertEqual(rig.atlas("review", rig.project).returncode, 0)
+        rig.answer("gate_2", "yes")  # gate_1 was the availability gate
+        self.assertEqual(rig.atlas("deliver", rig.project).returncode, 2)  # owner yes alone
+        rig.complete("REVIEW-1", report(candidate))
+        delivered = rig.atlas("deliver", rig.project)
+        self.assertEqual(delivered.returncode, 0, delivered.stdout + delivered.stderr)
+
+    def test_skip_without_owner_checks_delivers_as_before(self):
+        rig, _candidate = self.skipped(GAUGE)
         delivered = rig.atlas("deliver", rig.project)
         self.assertEqual(delivered.returncode, 0, delivered.stdout + delivered.stderr)
 
@@ -245,6 +270,20 @@ class FreezeTests(Base):
         result = rig.atlas("review", rig.project)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(rig.ledger()["REVIEW-1"]["candidate"], head)
+
+
+class TrackedAttemptTests(Base):
+    def test_tracked_attempt_report_of_another_project_does_not_block(self):
+        rig = self.make()
+        rig.ready()
+        other = rig.repo / "projects" / "other" / "qa" / "attempts" / "x" / "R.md"
+        other.parent.mkdir(parents=True)
+        other.write_text("first", encoding="utf-8")
+        rig.finish_outcome()
+        other.write_text("edited", encoding="utf-8")
+        for command in (("fishbone", "finish"), ("review",)):
+            result = rig.atlas(*command, rig.project)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 class ResumeTests(Base):

@@ -497,6 +497,11 @@ class TestV6Remediation(unittest.TestCase):
         self.env["FAKE_REPORT_PATH"] = str(stray)
         self.assertNotEqual(self.atlas("approval", str(self.project)).returncode, 0)
         del self.env["FAKE_REPORT_PATH"]
+        # That refusal is final for the attempt; replay its settlement with the real completion.
+        data = json.loads(ledger.read_text())
+        del data["REVIEW-1"]["report_settled"]
+        ledger.write_text(json.dumps(data), encoding="utf-8")
+        self.atlas("resume", str(self.project))
         ok = self.atlas("approval", str(self.project), "--json")
         self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
         self.assertEqual(json.loads(ok.stdout)["dispatch"], "ctx_review-1")

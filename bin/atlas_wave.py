@@ -569,6 +569,13 @@ def _record_report(project, entry, dispatch):
         entry["report_sha256"] = hashes
 
 
+def retire_attempt(project, entry):
+    """Retire a finished attempt so the next launch is a new task, keeping its lineage and report hash."""
+    dispatch = entry.pop("dispatch")
+    _record_report(project, entry, dispatch)
+    entry["previous_dispatches"] = [*entry.get("previous_dispatches", []), dispatch]
+
+
 def find_completion(orca, run, dispatch, task, assignee, report):
     """The attempt's own succeeded worker_done for this report, or None."""
     # P3-R4: inbox has no cursor, so widen the window until the completion shows up.
@@ -588,7 +595,7 @@ def find_completion(orca, run, dispatch, task, assignee, report):
 
 
 def _bind_report(orca, project, entry, run, dispatch, task, assignee):
-    """A3: pin the report to the attempt that settled it, only if untouched since its worker_done."""
+    """A3: pin the report bytes this attempt's worker_done names; refuse ones visibly written later."""
     report = _report_path(project, entry)
     if not report or dispatch in (entry.get("report_message") or {}):
         return
@@ -606,6 +613,16 @@ def _bind_report(orca, project, entry, run, dispatch, task, assignee):
         return
     entry["report_message"] = {**(entry.get("report_message") or {}), dispatch: message["id"]}
     entry["report_sha256"] = {**(entry.get("report_sha256") or {}), dispatch: hashlib.sha256(data).hexdigest()}
+
+
+def settle_report(orca, project, entry, native):
+    """Handle a successful attempt's worker_done, once. The only place a report is bound to a verdict."""
+    if (native["dispatch_status"], native["outcome"]) != ("completed", "succeeded"):
+        return
+    if entry.get("report_settled") == native["dispatch"]:
+        return
+    _bind_report(orca, project, entry, native["run_id"], native["dispatch"], native["task_id"], native.get("assignee"))
+    entry["report_settled"] = native["dispatch"]
 
 
 def recover_dispatch(orca, project, job, entry):
@@ -718,9 +735,7 @@ def recover_dispatch(orca, project, job, entry):
     }
     if chosen:
         recovered["chosen_dispatch"] = chosen
-    if native.get("status") == "completed" and recovered["outcome"] == "succeeded":
-        _bind_report(orca, project, entry, run, latest, row["id"], recovered["assignee"])
-    elif native.get("status") in {"failed", "stopped"} and recovered["liveness"] == "exited":
+    if native.get("status") in {"failed", "stopped"} and recovered["liveness"] == "exited":
         _record_report(project, entry, latest)
     for key in ("report_sha256", "report_message"):
         if entry.get(key):
@@ -1133,17 +1148,17 @@ def integrate_job(project: Path, job_id: str, orca: str, verify_handoff, ref=Non
                 if not before:
                     raise ValueError(f"{job_id}: cannot tell which commits are the worker's: no pinned base")
                 fix = _checked_fix(project, repo, project, job, job_id, entry,
-                                   _committed_paths(repo, base_sha, worker_sha, before))
+                                   _committed_paths(repo, base_sha, worker_sha, before), lambda rel: worker_sha)
                 integ.setdefault("merged_by", "already-ancestor")
                 integ["state"] = "merged"
                 integ["worker_sha"] = worker_sha
                 entry["integration"] = integ
                 save()
                 # A hand-resolved merge still gets its format repairs.
-                if fix.fixes:
-                    _persist_fix(project, job_id, fix, verify_handoff, native["dispatch"], state)
-                    paths = [(project / name).relative_to(repo).as_posix() for name in
-                             (fishbone.handoff_path(job_id), fishbone.evidence_path(job_id))]
+                _persist_fix(project, job_id, fix, verify_handoff, native["dispatch"], state)
+                paths = [(project / name).relative_to(repo).as_posix() for name in
+                         (fishbone.handoff_path(job_id), fishbone.evidence_path(job_id))]
+                if git(repo, "status", "--porcelain", "--", *paths):
                     git(repo, "commit", "-q", "-m", f"atlas: {job_id} auto-fixes", "--", *paths)
             else:
                 excludes = _atlas_excludes(repo, project)
@@ -1173,7 +1188,8 @@ def integrate_job(project: Path, job_id: str, orca: str, verify_handoff, ref=Non
             committed = _trailer_paths(repo, entry.get("base_sha"), job_id)
             if committed is None:
                 _require_uncommitted_handoff(repo, project, job, job_id, entry.get("base_sha"))
-            fix = _checked_fix(project, repo, project, job, job_id, entry, committed)
+            fix = _checked_fix(project, repo, project, job, job_id, entry, committed,
+                               lambda rel: _worker_version(repo, entry.get("base_sha"), job_id, rel))
             _persist_fix(project, job_id, fix, verify_handoff, native["dispatch"], state, stage=False)
             _handoff_commit(repo, project, job, job_id, _supporting_media(repo, project, fix.handoff))
 
@@ -1265,17 +1281,41 @@ def _supporting_media(repo, project, handoff):
     return listed
 
 
-def _checked_fix(source, repo, project, job, job_id, entry, committed=None):
-    """Judge the worker's original files in `source`, then return the approved repairs. Writes nothing."""
+def _worker_version(repo, base_sha, job_id, rel):
+    """The shared worker's last commit of `rel` (trailer commits first), or None when it left it uncommitted."""
+    if not base_sha:
+        return None
+    log = git(repo, "log", "--format=%H %(trailers:key=Atlas-Job,valueonly,separator=%x20)",
+              f"{base_sha}..HEAD", "--", rel)
+    rows = [line.split() for line in log.splitlines() if line]
+    own = [row for row in rows if job_id in row[1:]]
+    return (own or rows)[0][0] if rows else None
+
+
+def _checked_fix(source, repo, project, job, job_id, entry, committed=None, commit_of=None):
+    """Judge the worker's original files, then return the approved repairs. Writes nothing.
+
+    The handoff and evidence come from `commit_of(path)` when it names a commit, else from `source`.
+    """
     for out in job.get("outputs") or []:
         path = fishbone.resolve_output_path(source, out)
         if not path.is_file() or not path.stat().st_size:
             raise ValueError(f"{job_id}: missing or empty declared output: {out}")
-    handoff = fishbone.local_path(source, fishbone.handoff_path(job_id))
-    evidence = fishbone.local_path(source, fishbone.evidence_path(job_id))
-    if entry.get("prior_evidence") == fishbone.read_digest(evidence):
+
+    def original(name):
+        rel = (project.resolve() / name).relative_to(repo).as_posix()
+        sha = commit_of(rel) if commit_of else None
+        if not sha:
+            return fishbone.local_path(source, name).read_bytes()
+        shown = subprocess.run(["git", "-C", str(repo), "show", f"{sha}:{rel}"], capture_output=True)
+        if shown.returncode:
+            raise ValueError(f"{job_id}: {name} is not in the worker's commit {sha[:12]}")
+        return shown.stdout
+
+    handoff, evidence = original(fishbone.handoff_path(job_id)), original(fishbone.evidence_path(job_id))
+    if entry.get("prior_evidence") == hashlib.sha256(evidence).hexdigest():
         raise ValueError(f"{job_id}: refresh evidence from the recorded attempt")
-    fix = handoff_fix.normalize(handoff.read_bytes().decode("utf-8"), evidence.read_bytes().decode("utf-8"),
+    fix = handoff_fix.normalize(handoff.decode("utf-8"), evidence.decode("utf-8"),
                                 list(job.get("outputs") or []), project.name)
     if fix.rejects:
         raise ValueError(f"{job_id}: {'; '.join(fix.rejects)}")
@@ -1529,8 +1569,12 @@ def _observe_reviewers(project, orca, entries):
     """Refresh unsettled plan/diagnose/review attempts; return keys that settled in this sweep."""
     path = project / LEDGER
     collected, blockers = [], []
+    # The latest final review is also revisited after it settles: a native retry replaces its dispatch.
+    final = next((key for key in ("REVIEW-2", "REVIEW-1") if key in entries), None)
     pending = [key for key, entry in entries.items()
-               if key.startswith(REVIEW_PREFIXES) and entry.get("state") != "not_started" and not is_settled(entry)]
+               if key.startswith(REVIEW_PREFIXES) and entry.get("state") != "not_started" and (
+                   not is_settled(entry)
+                   or key == final and entry.get("report") and entry.get("report_settled") != entry.get("dispatch"))]
     if not pending:
         return collected, blockers
     with file_lock(path):
@@ -1539,13 +1583,15 @@ def _observe_reviewers(project, orca, entries):
             entry = current.get(key)
             if not entry:
                 continue
+            before = (entry.get("dispatch"), is_settled(entry))
             try:
                 native = recover_dispatch(orca, project, key, entry)
+                entry.update(native)
+                settle_report(orca, project, entry, native)
             except (OSError, ValueError) as error:
                 blockers.append((key, str(error)))
                 continue
-            entry.update(native)
-            if is_settled(entry):
+            if is_settled(entry) and before != (entry.get("dispatch"), True):
                 collected.append(key)
         atomic_write_text(path, json.dumps(current, indent=2) + "\n")
     return collected, blockers

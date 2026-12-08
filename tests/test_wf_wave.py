@@ -49,6 +49,13 @@ class IntegrationBase(unittest.TestCase):
         evidence = self.project / fishbone.evidence_path("FB-01")
         evidence.write_text(evidence.read_text().replace("Observed: ", "Observed:\n"))
 
+    def fail_committed_pass_unstaged(self, *paths, trailer=False):
+        """The worker commits Result: FAIL; an unstaged edit then says PASS."""
+        evidence = self.project / fishbone.evidence_path("FB-01")
+        evidence.write_text(evidence.read_text().replace("Result: PASS", "Result: FAIL"))
+        self.commit("work", *paths, trailer=trailer)
+        evidence.write_text(evidence.read_text().replace("Result: FAIL", "Result: PASS"))
+
     def resume(self):
         _result, data = self.rig.json("resume", self.rig.project, "--json")
         return {job: why for job, why in data["blockers"]}
@@ -151,8 +158,23 @@ class IsolatedTests(IntegrationBase):
                 self.assert_rejected("artifacts/extra.md")
 
 
+    def test_hand_merged_job_is_judged_on_the_committed_evidence(self):
+        self.play()
+        self.fail_committed_pass_unstaged(*self.WORK, *self.HANDOFF)
+        git(self.rig.repo, "merge", "-q", "--no-ff", "-m", "hand", self.rig.ledger()["FB-01"]["branch"])
+        evidence = self.rig.project / fishbone.evidence_path("FB-01")
+        evidence.write_text(evidence.read_text().replace("Result: FAIL", "Result: PASS"))
+        self.assert_rejected("Result: PASS")
+
+
 class SharedTests(IntegrationBase):
     jobs = 1
+
+    def test_shared_job_is_judged_on_the_committed_evidence(self):
+        self.play()
+        self.fail_committed_pass_unstaged("artifacts/fb-01.md", "handoffs/HANDOFF-FB-01.md",
+                                          "verification/evidence/FB-01.md", trailer=True)
+        self.assert_rejected("Result: PASS")
 
     def test_unrelated_coordinator_commit_is_not_attributed_to_the_worker(self):
         base = self.rig.ledger()["FB-01"]["base_sha"]
@@ -239,9 +261,16 @@ class LineageTests(unittest.TestCase):
         (self.project / "qa").mkdir()
         self.report = self.project / "qa" / "report.md"
 
-    def recover(self, native, entry):
+    def recover(self, native, entry, settle=True):
+        """One settlement sweep: observe the attempt, then handle its worker_done."""
         with mock.patch.object(wave, "read_orca", native):
-            return wave.recover_dispatch("orca", self.project, "REVIEW-1", entry)
+            found = wave.recover_dispatch("orca", self.project, "REVIEW-1", entry)
+            if settle:
+                merged = {**entry, **found}
+                wave.settle_report("orca", self.project, merged, found)
+                found.update({k: merged[k] for k in ("report_sha256", "report_message", "report_settled")
+                              if k in merged})
+            return found
 
     def entry(self, **extra):
         return {"run_id": "run_1", "task_id": "task_1", "title": "T", **extra}
@@ -284,6 +313,19 @@ class LineageTests(unittest.TestCase):
                             ctx_b=("2026-12-07 10:00:00", "ctx_a"))
         entry.update(self.recover(native, entry))
         self.assertEqual(entry["report_sha256"], {"ctx_a": digest, "ctx_b": digest})
+
+    def test_observing_an_attempt_never_pins_its_report(self):
+        self.report.write_text("verdict", encoding="utf-8")
+        native = FakeNative(report=self.report, ctx_a=("2026-12-07 09:00:00", None))
+        found = self.recover(native, self.entry(dispatch="ctx_a", report="qa/report.md"), settle=False)
+        self.assertNotIn("report_sha256", found)
+
+    def test_settlement_is_handled_once_per_attempt(self):
+        native = FakeNative(report=self.report, ctx_a=("2026-12-07 09:00:00", None))
+        entry = self.entry(dispatch="ctx_a", report="qa/report.md")
+        entry.update(self.recover(native, entry))  # no report yet
+        self.report.write_text("written later", encoding="utf-8")
+        self.assertNotIn("report_sha256", self.recover(native, entry))
 
     def test_report_written_after_worker_done_is_not_pinned(self):
         self.report.write_text("edited later", encoding="utf-8")

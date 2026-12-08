@@ -80,7 +80,8 @@ class ReviewRig(Rig):
             f"Review the result.\n{order_extra}\n## Required checks\n{checks}", encoding="utf-8")
         return self.finish_outcome()
 
-    def complete(self, key, text, noise=0, dispatch=None):
+    def complete(self, key, text, noise=0, dispatch=None, settle=True):
+        """The reviewer sends worker_done; with `settle`, Atlas then handles it as a fresh settlement."""
         entry = self.ledger()[key]
         path = self.project / entry["report"]
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -95,7 +96,18 @@ class ReviewRig(Rig):
                   for n in range(noise)]
         self.update(lambda s: s.__setitem__("inbox", [m for m in s.get("inbox", []) if m["id"] != done["id"]]
                                             + [done] + filler))
+        if settle:
+            self.resettle(key)
         return path
+
+    def resettle(self, key):
+        ledger = self.ledger()
+        entry = ledger[key]
+        for name in ("report_settled", "report_message", "completion_message", "report_digest"):
+            entry.pop(name, None)
+        (entry.get("report_sha256") or {}).pop(entry["dispatch"], None)
+        (self.project / ".atlas" / "wave.json").write_text(json.dumps(ledger), encoding="utf-8")
+        self.atlas("resume", self.project)
 
     def approval(self):
         result = self.atlas("approval", self.project, "--json")
