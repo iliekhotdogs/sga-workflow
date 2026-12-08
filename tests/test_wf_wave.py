@@ -74,8 +74,10 @@ class IntegrationBase(unittest.TestCase):
         receipt = json.loads((rig.project / ".atlas-fishbone" / "FB-01.json").read_text())
         for path in (fishbone.handoff_path("FB-01"), fishbone.evidence_path("FB-01")):
             committed = git(rig.repo, "show", f"HEAD:{self.rel}/{path}") + "\n"
-            self.assertEqual((rig.project / path).read_text(), committed)
-            self.assertEqual(receipt["files"][path], hashlib.sha256(committed.encode()).hexdigest())
+            # The receipt binds the checked-out bytes; Git for Windows (core.autocrlf) checks them out as CRLF.
+            on_disk = (rig.project / path).read_bytes()
+            self.assertEqual(on_disk.replace(b"\r\n", b"\n"), committed.encode())
+            self.assertEqual(receipt["files"][path], hashlib.sha256(on_disk).hexdigest())
         evidence = (rig.project / fishbone.evidence_path("FB-01")).read_text()
         self.assertIn("## Auto-fixes", evidence)
         self.assertRegex(evidence, r"(?m)^Observed: 3 passed")
