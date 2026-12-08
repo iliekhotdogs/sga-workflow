@@ -1,31 +1,45 @@
 {
-  "outcome": "On branch feat/workflow-fixes, the PRD fixes C1-C8 are built with regression tests, the full suite passes, and a one-page before/after impact summary exists.",
+  "outcome": "On branch feat/workflow-fixes, PRD fixes C1-C8 are built with regression tests, the full suite passes, and a one-page before/after impact summary exists.",
   "open_contracts": [],
   "outcome_check": "Run python3 -m pytest -q tests in the worktree and confirm it passes; open FINAL_DELIVERABLE/before-after.md and confirm one row per fix with before, after and evidence path.",
   "jobs": [
     {
-      "id": "FB-01",
-      "title": "Wave fixes for multi-commit integrate, retry lookup, reviewer fallback",
+      "id": "FB-05",
+      "title": "C1 normalization rules module",
       "owner": "Forge",
       "needs": {},
       "ac": [
-        "AC-02",
-        "AC-03"
+        "AC-01"
       ],
       "outputs": [
-        "repo:bin/atlas_wave.py",
-        "repo:models.json",
-        "repo:tests/test_wf_wave.py"
+        "repo:bin/atlas_handoff_fix.py",
+        "repo:templates/HANDOFF.md",
+        "repo:tests/test_wf_handoff_fix.py"
       ],
-      "check": "python3 -m pytest -q tests/test_wf_wave.py"
+      "check": "python3 -m pytest -q tests/test_wf_handoff_fix.py"
     },
     {
-      "id": "FB-02",
-      "title": "C6 resume summary builder with STATE.md writer",
+      "id": "FB-08",
+      "title": "C5 reviewer vendor fallback module",
       "owner": "Forge",
       "needs": {},
       "ac": [
         "AC-04"
+      ],
+      "outputs": [
+        "repo:bin/atlas_vendors.py",
+        "repo:models.json",
+        "repo:tests/test_wf_vendors.py"
+      ],
+      "check": "python3 -m pytest -q tests/test_wf_vendors.py"
+    },
+    {
+      "id": "FB-02",
+      "title": "C6 resume summary module",
+      "owner": "Forge",
+      "needs": {},
+      "ac": [
+        "AC-05"
       ],
       "outputs": [
         "repo:bin/atlas_state.py",
@@ -35,52 +49,85 @@
       "check": "python3 -m pytest -q tests/test_wf_state.py"
     },
     {
-      "id": "FB-03",
-      "title": "CLI fixes for handoff auto-fix, approval binding, excludes, resume wiring, owner gate",
+      "id": "FB-06",
+      "title": "C7 owner check module",
+      "owner": "Forge",
+      "needs": {},
+      "ac": [
+        "AC-07"
+      ],
+      "outputs": [
+        "repo:bin/atlas_owner_check.py",
+        "repo:tests/test_wf_owner_check.py"
+      ],
+      "check": "python3 -m pytest -q tests/test_wf_owner_check.py"
+    },
+    {
+      "id": "FB-01",
+      "title": "Wave integration hook with retry lineage",
       "owner": "Forge",
       "needs": {
-        "FB-01": "Use the merged wave lookup and fallback behavior.",
-        "FB-02": "Call atlas_state from cmd_resume."
+        "FB-05": "Call atlas_handoff_fix.normalize in the integration hook.",
+        "FB-08": "plan_vendors uses atlas_vendors."
       },
       "ac": [
-        "AC-01",
-        "AC-05"
+        "AC-02",
+        "AC-03"
+      ],
+      "outputs": [
+        "repo:bin/atlas_wave.py",
+        "repo:tests/test_wf_wave.py"
+      ],
+      "check": "python3 -m pytest -q tests/test_wf_wave.py"
+    },
+    {
+      "id": "FB-03",
+      "title": "CLI wiring for review, approval, finish, resume",
+      "owner": "Forge",
+      "needs": {
+        "FB-01": "Use the merged integration hook and retry lineage.",
+        "FB-02": "Wire atlas_state into cmd_resume.",
+        "FB-06": "Use atlas_owner_check in review and approval.",
+        "FB-08": "Use atlas_vendors in cmd_review."
+      },
+      "ac": [
+        "AC-04",
+        "AC-06"
       ],
       "outputs": [
         "repo:bin/atlas",
-        "repo:templates/HANDOFF.md",
         "repo:tests/test_wf_cli.py"
       ],
       "check": "python3 -m pytest -q tests/test_wf_cli.py"
     },
     {
       "id": "FB-04",
-      "title": "Rule text for Owner checks plus the R-15 freeze rule",
+      "title": "R-15 freeze rule text",
       "owner": "Atlas",
       "needs": {},
       "ac": [
-        "AC-05"
+        "AC-08"
       ],
       "outputs": [
         "repo:RULES.md"
       ],
-      "check": "grep -n 'R-15' RULES.md and grep -n 'Owner:' RULES.md both return a line."
+      "check": "python3 -c \"t=open('RULES.md').read();import sys;sys.exit(0 if all(s in t for s in ['R-15','2 real jobs','1 change per week','names the 2 failures','CHK-NN: Owner:','Gauge APPROVED']) else 1)\""
     },
     {
-      "id": "FB-05",
-      "title": "Full suite run with one-page before/after summary",
+      "id": "FB-07",
+      "title": "One-page before/after summary",
       "owner": "Atlas",
       "needs": {
         "FB-03": "All code merged.",
         "FB-04": "Rules merged."
       },
       "ac": [
-        "AC-06"
+        "AC-09"
       ],
       "outputs": [
         "FINAL_DELIVERABLE/before-after.md"
       ],
-      "check": "Run python3 -m pytest -q tests and confirm the summary has one row per fix with an evidence path."
+      "check": "Run python3 -m pytest -q tests and confirm FINAL_DELIVERABLE/before-after.md has one row per fix C1-C8 with before, after and evidence path."
     }
   ]
 }
