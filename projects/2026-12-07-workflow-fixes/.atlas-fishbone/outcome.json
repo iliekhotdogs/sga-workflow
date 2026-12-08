@@ -1,21 +1,21 @@
 {
-  "candidate": "22c82b6db87f138f3c8774bdc414a57a22814371",
+  "candidate": "59371b5c1e4d7234d573f2a243f285d1ee87ba88",
   "check": "Run python3 -m pytest -q tests in the worktree and confirm it passes; open FINAL_DELIVERABLE/before-after.md and confirm one row per fix with before, after and evidence path.",
   "files": {
-    "verification/evidence/FISHBONE-OUTCOME.md": "c85466f48134244e4ad88685be3dd12fbefbb9cb7bd491306fc9f8ff54d7501f"
+    "verification/evidence/FISHBONE-OUTCOME.md": "d1588b88b98a4a3a5c1b1749d13b594b3c13db246f1443b15fc65e3615804b5b"
   },
   "jobs": {
-    "FB-01": "44d4278f2d1db5dd3b5dd81853274287dcd719aa9f789cd55af10fedfd5ba615",
+    "FB-01": "ece2255757870323adb3f93003caf9976c767323a8caa0f2aef13728c830cc38",
     "FB-02": "c3a8b8e6eb7c2c3b93e4f07753e06ea5e9df2e149ff8b3a105c37f3531fad1d8",
-    "FB-03": "ff1a39bcca9dafa57831471bcd9c02e7fa9958f64c3bd153b4ca76d9ad91757d",
+    "FB-03": "c7282a7fc6771d9d9ae7ccbe6c9050c717e17a61dbc2584e3ca72538d33055ca",
     "FB-04": "9e8ac170e55e19871d9e0646cf2c0c0c2566554d2d253c344c5f0fbdce864961",
     "FB-05": "874e80460e353ef5211e2a77d8f999e3807ad25921e2e08cef455d2ce1f9d5fe",
     "FB-06": "df206a722f0955c7dd704e3841c88b0b3775e83b173dfb48c0fd41aa872d357b",
-    "FB-07": "434d942a55cfb726cb40f298419a86d75eafdb5d7bc2a2f8fbb8ce8fa3981f68",
+    "FB-07": "bf2c38948ef05fef72f08ec64f43c3c7c04a452154956d5fb84a49369ae43e76",
     "FB-08": "7e43215add9e7acecc3878273b07de6bedd797ec566650bf8173f9375c847068",
     "FB-09": "55673a63a564c8331c425568abd572f5ddfb76c1ec6c57971fe8875e5adb5f0c",
     "FB-10": "e82f70da6f4d6a11b705451a65d6797f5e2fd3236c09bfb7dac15cba59bcaf8c"
   },
   "outcome": "On branch feat/workflow-fixes, PRD fixes C1-C8 are built with regression tests, the full suite passes, and a one-page before/after impact summary exists.",
-  "package": "6b2c3abce3a8d36b615a8a19d84ad6e60ac32ab0fb586d0c72cad4cd6a82a55e"
+  "package": "6fdc06706b7d0bdc94527da0b7576533f9078ff6c219cf0525ff85edf9aaae54"
 }
