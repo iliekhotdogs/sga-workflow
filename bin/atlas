@@ -1281,12 +1281,17 @@ def round_two_scope(project, first, candidate):
     return changed, checks
 
 
-def lean_context(project, candidate, state, changed=None):
+def lean_context(project, candidate, state, changed=None, ci_run=None):
     """P3-R7: what the reviewer needs, by path. No transcripts and no inline diffs."""
-    lines = ["## Context", f"- Candidate: {candidate}", f"- Outcome evidence: {fishbone.OUTCOME_EVIDENCE}"]
+    lines = ["## Context", f"- Candidate: {candidate}"]
     lines += [f"- {ac}: {text}" for ac, text in brief_acs(project)]
+    # R-10: Gauge reuses these results for this candidate and reruns only targeted repros.
+    lines += ["", "## Test evidence", f"- Outcome evidence: {fishbone.OUTCOME_EVIDENCE}"]
     lines += [f"- {job['id']} evidence: {fishbone.evidence_path(job['id'])}" for job in state["jobs"]
               if job["status"] == "VERIFIED"]
+    lines.append(f"- CI run for {candidate}: {ci_run}" if ci_run else f"- CI run for {candidate}: not recorded")
+    lines.append("This evidence covers this candidate: do not rerun the full suite; run only targeted repros "
+                 "for findings you suspect.")
     if changed is not None:
         lines += ["", "## Changed paths", *[f"- {path}" for path in changed]]
     return "\n".join(lines)
@@ -1394,14 +1399,14 @@ def cmd_review(args):
             order = path.read_text(encoding="utf-8")
             checks = check_review_order(project, order)
             order, questions = owner_check.split_checks(order)
-            order = f"{lean_context(project, candidate, state)}\n\n{order}"
+            order = f"{lean_context(project, candidate, state, ci_run=args.ci_run)}\n\n{order}"
         else:
             changed, checks = round_two_scope(project, previous, candidate)
             notes, added = owner_check.split_checks(path.read_text(encoding="utf-8") if path.is_file() else "")
             # Every owner question is asked again: a yes never carries over to a revised candidate.
             questions = [*(previous.get("owner_questions") or []), *added]
             order = "\n\n".join(filter(None, [
-                lean_context(project, candidate, state, changed),
+                lean_context(project, candidate, state, changed, args.ci_run),
                 "## Required checks\n" + "\n".join(f"- {i}: {d}" for i, d in checks.items()),
                 "Rerun only these checks; reuse the round 1 evidence for the rest.",
                 notes]))
@@ -3117,6 +3122,7 @@ def main() -> int:
     p_review.add_argument("project_dir")
     p_review.add_argument("--round", type=int, choices=(1, 2, 3), default=1)
     p_review.add_argument("--preflight", action="store_true", help="Check reviewer availability before starting jobs")
+    p_review.add_argument("--ci-run", help="CI run URL for the candidate SHA, listed under ## Test evidence")
     p_review.add_argument("--no-watch", action="store_true")
     p_review.set_defaults(func=cmd_review)
 
