@@ -292,12 +292,27 @@ def inspect(project):
 
 ROUTE_LINE = re.compile(r"^- \*\*Active Route:\*\*\s*`?(\w+)`?", re.M)
 PLAN_REVIEW_LINE = re.compile(r"^- \*\*Plan review:\*\*\s*`?(\w+)`?", re.M | re.I)
+RISK_LINE = re.compile(r"^- \*\*Risk:\*\*\s*`?(\w+)`?", re.M | re.I)
+RISK_REVIEW = {
+    "high": "Gauge final review required",
+    "normal": "full suite and evidence; Owner checks for user-facing work; no Gauge final review",
+    "low": "full suite and evidence only",
+}
 
 
 def brief_route(project):
     """Return the route recorded by `atlas init`; a board without one is treated as Big."""
     match = ROUTE_LINE.search((project / "BRIEF.md").read_text(encoding="utf-8"))
     return match[1].capitalize() if match else "Big"
+
+
+def brief_risk(project):
+    """R-10: the brief's `- **Risk:** high|normal|low`; missing means normal."""
+    match = RISK_LINE.search((project / "BRIEF.md").read_text(encoding="utf-8"))
+    risk = match[1].lower() if match else "normal"
+    if risk not in RISK_REVIEW:
+        raise ValueError(f"BRIEF.md: Risk must be high, normal or low, not {match[1]}")
+    return risk
 
 
 def plan_review_required(project):
@@ -313,6 +328,15 @@ def plan_review_required(project):
     if override and override[1].lower() == "required":
         reasons.append("brief:required")
     return {"required": bool(reasons), "reasons": reasons}
+
+
+def board_shape(project):
+    """R-04: digest of job IDs, output ownership and open_contracts; a second plan check needs it to change."""
+    data = json.loads(local_path(project, BOARD).read_text(encoding="utf-8"))
+    jobs = {str(job.get("id")): sorted(map(str, job.get("outputs") or []))
+            for job in data.get("jobs") or [] if isinstance(job, dict)}
+    shape = {"jobs": jobs, "open_contracts": data.get("open_contracts") or []}
+    return hashlib.sha256(json.dumps(shape, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 def compute_dag_metrics(jobs, order):
@@ -425,12 +449,19 @@ def lint_plan(project, kit_root=None):
                 f"Bone '{bone_name}' has {len(bone_jobs)} jobs (max 5) — extract to FISHBONE-{bone_name}.json"
             )
 
+    risk = None
+    try:
+        risk = brief_risk(project)
+    except ValueError as err:
+        errors.append(str(err))
+
     return {
         "valid": len(errors) == 0,
         "errors": errors,
         "warnings": warnings,
         "dag": dag,
         "plan_review": plan_review_required(project),
+        "risk": risk and {"level": risk, "review": RISK_REVIEW[risk]},
     }
 
 
