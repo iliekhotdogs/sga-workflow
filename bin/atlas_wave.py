@@ -159,6 +159,11 @@ def installed_agents(orca):
         return None
 
 
+def reviewer_order(kit_root):
+    """Fallback reviewers for planning and live launch: listed agents first, then the other known ones."""
+    return list(dict.fromkeys([*atlas_vendors.load_fallback(kit_root), *REVIEWER_ORDER]))
+
+
 def plan_vendors(kit_root, installed, jobs=None):
     """P3-R1: reserve one vendor for review at planning time. No model is launched to probe.
 
@@ -197,8 +202,8 @@ def plan_vendors(kit_root, installed, jobs=None):
     if gauge in pool and AGENT_VENDORS[gauge] not in author_vendors:
         reviewer = pick(gauge)
     else:
-        # Listed agents first; the other installed ones still beat asking the owner.
-        order = [*atlas_vendors.load_fallback(kit_root), *REVIEWER_ORDER]
+        # The other installed agents still beat asking the owner.
+        order = reviewer_order(kit_root)
         spare = atlas_vendors.next_review_agent(order, author_vendors, set(order) - pool,
                                                 lambda agent: model_vendor(agent, tier.get(agent)))
         if spare:
@@ -1188,6 +1193,8 @@ def integrate_job(project: Path, job_id: str, orca: str, verify_handoff, ref=Non
             committed = _trailer_paths(repo, entry.get("base_sha"), job_id)
             if committed is None:
                 _require_uncommitted_handoff(repo, project, job, job_id, entry.get("base_sha"))
+            else:
+                committed |= _declared_commit_paths(repo, project, job, job_id, entry.get("base_sha"))
             fix = _checked_fix(project, repo, project, job, job_id, entry, committed,
                                lambda rel: _worker_version(repo, entry.get("base_sha"), job_id, rel))
             _persist_fix(project, job_id, fix, verify_handoff, native["dispatch"], state, stage=False)
@@ -1252,6 +1259,18 @@ def _committed_paths(repo, base_sha, worker_sha, head="HEAD"):
     history = git(repo, "log", "--format=", "--name-only", "--no-renames", "--diff-merges=dense-combined", "-z",
                   worker_sha, f"^{head}", *([f"^{base_sha}"] if base_sha else []))
     return set(net) | {path.strip("\n") for path in _z(history) if path.strip("\n")}
+
+
+def _declared_commit_paths(repo, project, job, job_id, base_sha):
+    """Every path of every commit since base that touches a declared path, trailer or not."""
+    declared = _declared_paths(repo, project, job, job_id)
+    found = set()
+    for sha in git(repo, "rev-list", f"{base_sha}..HEAD").splitlines():
+        shown = git(repo, "show", "--format=", "--name-only", "--no-renames", "--diff-merges=dense-combined", "-z", sha)
+        paths = {path.strip("\n") for path in _z(shown) if path.strip("\n")}
+        if any(path == out or path.startswith(out + "/") for path in paths for out in declared):
+            found |= paths
+    return found
 
 
 def _trailer_paths(repo, base_sha, job_id):

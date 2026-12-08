@@ -114,6 +114,28 @@ class GoogleAuthorTests(Base):
         self.assertEqual(rig.review_agents(), ["gemini"])
 
 
+class AntigravityFallbackTests(Base):
+    PINNED = False  # committed roles: Gauge is Codex, and Antigravity is not in review_fallback
+
+    def launch(self, rejected):
+        rig = self.make(forge("FB-01", agent="claude"))
+        rig.ready()
+        rig.update(lambda s: s.__setitem__("reject_agents", rejected))
+        return rig, [rig.atlas("review", rig.project).returncode for _ in range(2)]
+
+    def test_installed_antigravity_launches_before_any_gate(self):
+        rig, codes = self.launch(["codex"])
+        self.assertEqual(codes, [0, 0])
+        self.assertEqual(rig.review_agents(), ["codex", "antigravity"])
+        self.assertEqual(rig.calls("gate-create"), [])
+
+    def test_exhausting_it_still_opens_one_gate(self):
+        rig, codes = self.launch(["codex", "antigravity"])
+        self.assertEqual(codes, [2, 2])
+        self.assertEqual(rig.review_agents(), ["codex", "antigravity"])
+        self.assertEqual(len(rig.calls("gate-create")), 1)
+
+
 class RetryTests(Base):
     def test_retried_review_collects_only_the_new_attempt(self):
         rig = self.make()
@@ -284,6 +306,20 @@ class TrackedAttemptTests(Base):
         for command in (("fishbone", "finish"), ("review",)):
             result = rig.atlas(*command, rig.project)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+    def test_tracked_change_under_this_projects_attempts_blocks(self):
+        rig = self.make()
+        rig.ready()
+        own = rig.project / "qa" / "attempts" / "x" / "R.md"
+        own.parent.mkdir(parents=True)
+        own.write_text("first", encoding="utf-8")
+        rig.finish_outcome()
+        own.write_text("edited", encoding="utf-8")
+        for command in (("fishbone", "finish"), ("review",)):
+            result = rig.atlas(*command, rig.project)
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("Commit the candidate", result.stdout + result.stderr)
 
 
 class ResumeTests(Base):

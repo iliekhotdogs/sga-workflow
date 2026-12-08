@@ -200,6 +200,13 @@ class SharedTests(IntegrationBase):
         self.commit("work", "artifacts/fb-01.md")
         self.assert_rejected("Atlas-Job: FB-01")
 
+    def test_untagged_commit_is_scope_checked_beside_a_tagged_one(self):
+        self.play()
+        self.write("artifacts/extra.md", "sneaky")
+        self.commit("work", "artifacts/fb-01.md", "artifacts/extra.md")
+        self.commit("handoff", "handoffs/HANDOFF-FB-01.md", "verification/evidence/FB-01.md", trailer=True)
+        self.assert_rejected("artifacts/extra.md")
+
     def test_undeclared_worker_commit_is_rejected(self):
         self.play()
         self.write("artifacts/extra.md", "sneaky")

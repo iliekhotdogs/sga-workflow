@@ -1197,6 +1197,8 @@ def review_candidate(project):
                  for brief in (repo / prefix.parent).glob("*/BRIEF.md")]
     dirty = wave.git(repo, "status", "--porcelain", "--untracked-files=no", "--", ".", *excludes)
     untracked = wave.git(repo, "ls-files", "--others", "--exclude-standard", "--", ".", *excludes)
+    # Untracked attempt reports are in progress; a committed one of this project is part of the candidate.
+    dirty += wave.git(repo, "status", "--porcelain", "--untracked-files=no", "--", (prefix / "qa/attempts").as_posix())
     if dirty or untracked:
         raise ValueError("Commit the candidate, deliverables and outcome evidence before finishing or reviewing")
     return wave.git(repo, "rev-parse", "HEAD")
@@ -1456,7 +1458,7 @@ def cmd_review(args):
 
 
 def pick_reviewer(project, orca, authors, failed):
-    """The reserved (else Gauge default) reviewer, otherwise the next `review_fallback` agent (C5)."""
+    """The reserved (else Gauge default) reviewer, otherwise the next one in `wave.reviewer_order` (C5)."""
     models = bots.load_models(KIT_ROOT)
     tier = models.get("tiers", {}).get("review-xvendor", {})
     reserved = (fishbone.vendor_plan(project) or {}).get("reviewer") or {}
@@ -1471,7 +1473,7 @@ def pick_reviewer(project, orca, authors, failed):
         agent, model = wave._select_reviewer(bots.load_all_bots(KIT_ROOT)["gauge"], models, set())
     if usable(agent) and (reserved.get("accepted_same_vendor") or wave.model_vendor(agent, model) not in authors):
         return agent, model
-    fallback = atlas_vendors.load_fallback(KIT_ROOT)
+    fallback = wave.reviewer_order(KIT_ROOT)
     # codex runs without --model, so it needs no tier entry.
     unavailable = {a for a in fallback if not usable(a) or a != "codex" and not tier.get(a)}
     agent = atlas_vendors.next_review_agent(fallback, authors, unavailable,
