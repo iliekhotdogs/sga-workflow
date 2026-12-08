@@ -1,8 +1,9 @@
 {
   "name": "atlas",
   "role": "Coordinator; scopes the goal, plans the Fishbone, starts fresh Orca workers, integrates, delivers.",
-  "agent": "codex",
+  "agent": "claude",
   "model": "deep",
+  "effort": "medium",
   "tools": {
     "allow": [
       "Read",

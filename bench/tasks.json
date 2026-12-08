@@ -1,5 +1,5 @@
 {
-  "description": "Orca Consulting Firm v5 baseline benchmark suite (5 Small, 5 Big tasks with deterministic check commands).",
+  "description": "SGA Workflow v5 baseline benchmark suite (5 Small, 5 Big tasks with deterministic check commands).",
   "tasks": [
     {
       "id": "S-01",

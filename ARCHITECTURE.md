@@ -1,4 +1,4 @@
-# Architecture — Orca Consulting Firm v6
+# Architecture — SGA Workflow v6
 
 Normative rules live in **[`RULES.md`](RULES.md)**.
 

@@ -1,8 +1,9 @@
-"""Acceptance & feature tests for Orca Consulting Firm v5 (V5-01..V5-04, V5-07, V5-08)."""
+"""Acceptance & feature tests for SGA Workflow v5 (V5-01..V5-04, V5-07, V5-08)."""
 
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -16,11 +17,41 @@ from fakebin import write_fake_script
 KIT_ROOT = Path(__file__).resolve().parent.parent
 ATLAS_BIN = str(KIT_ROOT / "bin" / "atlas")
 
+# Fixed roles so role assertions do not follow the owner's live bots/*.json and models.json.
+FIXTURE_ROLES = {
+    "forge": ("claude", "balanced"),
+    "scout": ("antigravity", "fast"),
+    "gauge": ("antigravity", "review-xvendor"),
+    "quill": ("antigravity", "balanced"),
+    "vex": ("antigravity", "deep"),
+}
+FIXTURE_TIERS = {
+    tier: {agent: f"{agent}-{tier}-fixture" for agent in ("antigravity", "claude")}
+    for tier in ("fast", "balanced", "deep", "review-xvendor")
+}
 
-def run_atlas(args, *, env=None):
+
+def pinned_kit(root):
+    """Copy the kit under `root` with fixture roles and models; return its bin/atlas path."""
+    kit = Path(root) / "kit"
+    for folder in ("bin", "bots", "templates"):
+        shutil.copytree(KIT_ROOT / folder, kit / folder, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copyfile(KIT_ROOT / "atlas.json", kit / "atlas.json")
+    for name, (agent, tier) in FIXTURE_ROLES.items():
+        path = next((kit / "bots").rglob(f"{name}.json"))
+        profile = json.loads(path.read_text(encoding="utf-8"))
+        profile.update(agent=agent, model=tier)
+        path.write_text(json.dumps(profile), encoding="utf-8")
+    models = json.loads((KIT_ROOT / "models.json").read_text(encoding="utf-8"))
+    models["tiers"] = FIXTURE_TIERS
+    (kit / "models.json").write_text(json.dumps(models), encoding="utf-8")
+    return str(kit / "bin" / "atlas")
+
+
+def run_atlas(args, *, env=None, atlas_bin=ATLAS_BIN):
     merged_env = os.environ.copy() if env is None else dict(env)
     return subprocess.run(
-        [sys.executable, ATLAS_BIN] + args,
+        [sys.executable, atlas_bin] + args,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -55,19 +86,17 @@ class TestV5Acceptance(unittest.TestCase):
         wo = ws / "work-order.md"
         wo.write_text("# Work Order FB-01\nCollect sources.\n", encoding="utf-8")
 
-        for bot_name, model in {
-            "scout": "gemini-4-hydrogen-medium",
-            "quill": "gemini-4-carbon-medium",
-            "gauge": "gemini-4-neon-high",
-            "vex": "gemini-4-neon-high",
-        }.items():
+        atlas_bin = pinned_kit(self.root)
+        for bot_name in ("scout", "quill", "gauge", "vex"):
+            agent, tier = FIXTURE_ROLES[bot_name]
+            model = FIXTURE_TIERS[tier][agent]
             res = run_atlas([
                 "dispatch", bot_name,
                 "--workspace", str(ws),
                 "--job", f"FB-{bot_name}",
                 "--work-order", str(wo),
                 "--dry-run", "--json",
-            ])
+            ], atlas_bin=atlas_bin)
             self.assertEqual(res.returncode, 0, res.stderr)
             d = json.loads(res.stdout)
             self.assertEqual(d["context_budget"]["mcp_count"], 0)
@@ -99,6 +128,7 @@ class TestV5Acceptance(unittest.TestCase):
         res_trust = run_atlas(
             ["dispatch", "forge", "--workspace", str(ws), "--job", "FB-TRUST"],
             env=trust_env,
+            atlas_bin=atlas_bin,
         )
         self.assertEqual(res_trust.returncode, 2)
         self.assertIn("agent-trust-workspace", res_trust.stderr)

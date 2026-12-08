@@ -1,7 +1,7 @@
 {
   "name": "quill",
   "role": "Writer; drafts and edits Markdown deliverables (*.md only).",
-  "agent": "antigravity",
+  "agent": "claude",
   "model": "balanced",
   "tools": {
     "allow": [

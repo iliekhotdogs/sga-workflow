@@ -1,0 +1,29 @@
+{
+  "attempt": "ctx_e17df5771244",
+  "criteria": {
+    "AC-04": "AC-04: C5: review_fallback [codex, claude, gemini] in models.json; both plan_vendors and the live review launch (cmd_review after a not_started reviewer) skip vendors shared with any actual author and launch the next eligible vendor; only exhaustion opens the availability gate, once."
+  },
+  "files": {
+    "handoffs/HANDOFF-FB-08.md": "9d354c69d2c85b205ed46fc2298a27216420f997769ae39e2228087b033f2235",
+    "repo:bin/atlas_vendors.py": "22572a93b36017271ab3a8af6aad0a682779d812d256adba971d04a98f62b45e",
+    "repo:models.json": "5dd171cc15bee7acbd9e728796e44092dab934052db4076efbff38585a9fd3df",
+    "repo:tests/test_wf_vendors.py": "3622f1281324ad9037c9b4f0c25ce7153d36750c7e70d9f554047e99d2c1ecd9",
+    "verification/evidence/FB-08.md": "6a941f8cde2362d3de448a6b5c9e52ad24bf3661387b23f7a1ada0f135c64ca8"
+  },
+  "job": {
+    "ac": [
+      "AC-04"
+    ],
+    "check": "python3 -m pytest -q tests/test_wf_vendors.py",
+    "id": "FB-08",
+    "needs": {},
+    "outputs": [
+      "repo:bin/atlas_vendors.py",
+      "repo:models.json",
+      "repo:tests/test_wf_vendors.py"
+    ],
+    "owner": "Forge",
+    "title": "C5 reviewer vendor fallback module"
+  },
+  "prerequisites": {}
+}

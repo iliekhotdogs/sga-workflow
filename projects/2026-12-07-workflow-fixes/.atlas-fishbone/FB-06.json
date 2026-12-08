@@ -1,0 +1,27 @@
+{
+  "attempt": "ctx_0d2b4da74736",
+  "criteria": {
+    "AC-07": "AC-07: C7: '- CHK-NN: Owner: <question>' lines are excluded from the Gauge packet; atlas review opens exactly one owner gate listing every Owner question with evidence paths, idempotent on repeat; approval of the frozen candidate needs Gauge APPROVED and that gate resolved yes for the same candidate and round; pending, denied, or an earlier candidate's or round's yes do not approve."
+  },
+  "files": {
+    "handoffs/HANDOFF-FB-06.md": "8206ce8bd943bcf44f063f1d76e763599166931e71d268747fc8f0aced48ce30",
+    "repo:bin/atlas_owner_check.py": "69e8f28beee8d7abb2a9bdd928208a71c5847c73fc7a8f52c6ba44368eaf7fd6",
+    "repo:tests/test_wf_owner_check.py": "e9f5a339bb382b67c8c802a11709e87b4602a241ed63b4e55dfc38923d8905ff",
+    "verification/evidence/FB-06.md": "b46f83dd8b3b992f3f1b3bb5a4f3891f3e2618d415c4931ede3050026c414e76"
+  },
+  "job": {
+    "ac": [
+      "AC-07"
+    ],
+    "check": "python3 -m pytest -q tests/test_wf_owner_check.py",
+    "id": "FB-06",
+    "needs": {},
+    "outputs": [
+      "repo:bin/atlas_owner_check.py",
+      "repo:tests/test_wf_owner_check.py"
+    ],
+    "owner": "Forge",
+    "title": "C7 owner check module"
+  },
+  "prerequisites": {}
+}

@@ -1,0 +1,29 @@
+{
+  "attempt": "ctx_2ffdbd86c571",
+  "criteria": {
+    "AC-01": "AC-01: C1 rules: bin/atlas_handoff_fix.normalize auto-fixes doubled projects/<id>/ paths, moves supporting media entries (not board-declared outputs, including declared images) to Supporting evidence, joins split Check:/Observed: lines, and returns each fix; it never changes declared outputs, the exact Check text, Result, or the worker pin. Missing or empty declared outputs and no Result: PASS still reject."
+  },
+  "files": {
+    "handoffs/HANDOFF-FB-05.md": "1c55ee8d01d9861c35a3c7041f07075681d2b5536bfa453e13046ba58c0cf2fd",
+    "repo:bin/atlas_handoff_fix.py": "1a07ccef9995b8962052eab39302d335deb5650c08475f7321722785de02266d",
+    "repo:templates/HANDOFF.md": "96a5704e24c3507f90f5eb228026dab1955b447d1c6ae6f45a6863183a07abaa",
+    "repo:tests/test_wf_handoff_fix.py": "10684b653ee4eeb2cc1f4c8a68c28a0787c7b0317e6581cfa57e1a7595d0bd47",
+    "verification/evidence/FB-05.md": "2d4d1e93edb4d29da52ac529bac8bae3da8a74728804600a7b059d6435078153"
+  },
+  "job": {
+    "ac": [
+      "AC-01"
+    ],
+    "check": "python3 -m pytest -q tests/test_wf_handoff_fix.py",
+    "id": "FB-05",
+    "needs": {},
+    "outputs": [
+      "repo:bin/atlas_handoff_fix.py",
+      "repo:templates/HANDOFF.md",
+      "repo:tests/test_wf_handoff_fix.py"
+    ],
+    "owner": "Forge",
+    "title": "C1 normalization rules module"
+  },
+  "prerequisites": {}
+}

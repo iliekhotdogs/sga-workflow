@@ -1,15 +1,58 @@
 """PR 3: reviewer vendor reservation, the single reviewer gate, review evidence, rounds and drift."""
 
+import functools
 import importlib.machinery
 import importlib.util
 import json
 import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import harness
 from harness import KIT_ROOT, Rig, board, forge, git
+
+# Roles these tests were written against: (agent, model tier). The owner edits bots/ and models.json freely.
+FIXTURE_ROLES = {
+    "atlas": ("claude", "deep"), "forge": ("codex", "balanced"), "gauge": ("antigravity", "review-xvendor"),
+    "scout": ("antigravity", "fast"), "quill": ("antigravity", "balanced"), "vex": ("antigravity", "deep"),
+}
+FIXTURE_TIERS = {
+    tier: {"antigravity": gemini, "claude": claude} for tier, gemini, claude in (
+        ("fast", "gemini-4-hydrogen-medium", "claude-haiku-5-5"),
+        ("balanced", "gemini-4-carbon-medium", "claude-sonnet-5-5"),
+        ("deep", "gemini-4-neon-high", "claude-opus-5-5"),
+        ("review-xvendor", "gemini-4-neon-high", "claude-opus-5-5"))
+}
+
+
+@functools.lru_cache(maxsize=None)
+def _fixture_kit():
+    tmp = tempfile.TemporaryDirectory()  # cached with the path; removed at interpreter exit
+    kit = Path(tmp.name) / "kit"
+    for name in ("bin", "bots", "skills", "templates"):
+        shutil.copytree(KIT_ROOT / name, kit / name, ignore=shutil.ignore_patterns("__pycache__"))
+    for path in KIT_ROOT.iterdir():
+        if path.is_file() and path.name != ".git":
+            shutil.copy2(path, kit / path.name)
+    (kit / "models.json").write_text(json.dumps({"tiers": FIXTURE_TIERS, "mcp_servers": {}}), encoding="utf-8")
+    for path in (kit / "bots").rglob("*.json"):
+        profile = json.loads(path.read_text(encoding="utf-8"))
+        profile["agent"], profile["model"] = FIXTURE_ROLES[profile["name"]]
+        if profile["name"] == "atlas":
+            profile["effort"] = "medium"
+        path.write_text(json.dumps(profile), encoding="utf-8")
+    return tmp, kit
+
+
+def pin_roles(case, module):
+    """Run `module.ATLAS` from a kit copy with fixture roles for the duration of one test."""
+    patcher = mock.patch.object(module, "ATLAS", [sys.executable, str(_fixture_kit()[1] / "bin" / "atlas")])
+    patcher.start()
+    case.addCleanup(patcher.stop)
 
 CHECK = "- CHK-01: Output reads correctly\n"
 
@@ -37,7 +80,8 @@ class ReviewRig(Rig):
             f"Review the result.\n{order_extra}\n## Required checks\n{checks}", encoding="utf-8")
         return self.finish_outcome()
 
-    def complete(self, key, text, noise=0, dispatch=None):
+    def complete(self, key, text, noise=0, dispatch=None, settle=True):
+        """The reviewer sends worker_done; with `settle`, Atlas then handles it as a fresh settlement."""
         entry = self.ledger()[key]
         path = self.project / entry["report"]
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -52,7 +96,18 @@ class ReviewRig(Rig):
                   for n in range(noise)]
         self.update(lambda s: s.__setitem__("inbox", [m for m in s.get("inbox", []) if m["id"] != done["id"]]
                                             + [done] + filler))
+        if settle:
+            self.resettle(key)
         return path
+
+    def resettle(self, key):
+        ledger = self.ledger()
+        entry = ledger[key]
+        for name in ("report_settled", "report_message", "completion_message", "report_digest"):
+            entry.pop(name, None)
+        (entry.get("report_sha256") or {}).pop(entry["dispatch"], None)
+        (self.project / ".atlas" / "wave.json").write_text(json.dumps(ledger), encoding="utf-8")
+        self.atlas("resume", self.project)
 
     def approval(self):
         result = self.atlas("approval", self.project, "--json")
@@ -63,6 +118,9 @@ class ReviewRig(Rig):
 
 
 class VendorTests(unittest.TestCase):
+    def setUp(self):
+        pin_roles(self, harness)
+
     def tearDown(self):
         self.rig.close()
 
@@ -70,28 +128,38 @@ class VendorTests(unittest.TestCase):
         result, data = self.rig.json("plan-vendors", self.rig.project, "--json")
         return result, data
 
+    def assert_independent(self, data):
+        """The reserved reviewer's vendor wrote none of the board's jobs."""
+        vendors = {"codex": "openai", "claude": "anthropic", "antigravity": "google"}
+        authors = {vendors[data["authors"][job["owner"].lower()]] for job in self.rig.board["jobs"]}
+        self.assertNotIn(data["reviewer"]["vendor"], authors)
+
     def test_reserve_third_vendor(self):
         self.rig = Rig(board(forge("FB-01")))
         result, data = self.plan()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(data["reviewer"], {"agent": "claude", "model": "claude-opus-5-5", "vendor": "anthropic"})
+        # Only Forge (openai) is on the board, so Gauge's own vendor is free.
+        self.assertEqual(data["reviewer"], {"agent": "antigravity", "model": "gemini-4-neon-high", "vendor": "google"})
+        self.assert_independent(data)
         saved = json.loads((self.rig.project / "FISHBONE.json").read_text())["vendors"]
-        self.assertEqual(saved["reviewer"]["vendor"], "anthropic")
+        self.assertEqual(saved["reviewer"]["vendor"], "google")
         self.assertEqual(saved["authors"]["forge"], "codex")
         self.assertEqual(self.rig.calls("worker-start"), [])  # no probe launch
         self.assertTrue(self.rig.json("fishbone", "lint", self.rig.project, "--json")[1]["valid"])
 
     def test_two_vendors_reassign_authors(self):
-        self.rig = Rig(board(forge("FB-01", owner="Scout")))
+        # Both installed vendors write, so someone has to move to free one for review.
+        self.rig = Rig(board(forge("FB-01", owner="Scout"), forge("FB-02")))
         self.rig.update(lambda s: s.__setitem__("installed", ["codex", "antigravity", "claude-agent-teams"]))
         result, data = self.plan()
         self.assertEqual(data["reviewer"]["agent"], "antigravity")
         self.assertEqual(set(data["authors"].values()), {"codex"})
+        self.assert_independent(data)
         self.assertTrue(self.rig.json("fishbone", "lint", self.rig.project, "--json")[1]["valid"])
         self.rig.commit("vendors")
         self.rig.atlas("wave", self.rig.project)
-        start, = self.rig.calls("worker-start")
-        self.assertEqual(start[start.index("--agent") + 1], "codex")  # the Scout moved off google
+        agents = [c[c.index("--agent") + 1] for c in self.rig.calls("worker-start")]
+        self.assertEqual(agents, ["codex", "codex"])  # the Scout moved off google
 
     def test_vendor_fallback_and_single_gate(self):
         self.rig = Rig(board(forge("FB-01")))
@@ -116,19 +184,22 @@ class VendorTests(unittest.TestCase):
 
     def test_reserved_reviewer_launch_failure_gates_once(self):
         self.rig = rig = ReviewRig(board(forge("FB-01")))
-        self.plan()
+        _result, data = self.plan()
+        self.assert_independent(data)
         rig.commit("vendors")
         rig.ready()
-        rig.update(lambda s: s.__setitem__("reject_next_start", True))
+        # claude is gone and codex wrote the work: the reserved antigravity is the only reviewer left.
+        rig.update(lambda s: s.update(installed=["codex", "antigravity"], reject_next_start=True))
         for _ in range(2):
             self.assertEqual(rig.atlas("review", rig.project).returncode, 2)
         self.assertEqual(len(rig.calls("gate-create")), 1)
         agents = [c[c.index("--agent") + 1] for c in rig.review_starts()]
-        self.assertEqual(set(agents), {"claude"})  # no fallback to an author vendor
+        self.assertEqual(agents, ["antigravity"])  # no fallback to an author vendor
 
 
 class ReviewTests(unittest.TestCase):
     def setUp(self):
+        pin_roles(self, harness)
         self.rig = ReviewRig(board(forge("FB-01")))
 
     def tearDown(self):

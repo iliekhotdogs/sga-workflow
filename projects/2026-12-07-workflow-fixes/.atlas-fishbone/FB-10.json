@@ -1,0 +1,29 @@
+{
+  "attempt": "ctx_a41f7f797ea8",
+  "criteria": {
+    "AC-09": "AC-09: The full test suite passes on feat/workflow-fixes and a one-page before/after impact summary exists."
+  },
+  "files": {
+    "handoffs/HANDOFF-FB-10.md": "b2ee2a676fdc75ef957a8ab900fc07e44e0c41fb4804dd02083b1da308a7048d",
+    "repo:tests/test_atlas_coordinator.py": "810eb6ae6091e6d05511ac04572304bc01a79262a37b56572f664110488479ab",
+    "repo:tests/test_v51_parallel_roster.py": "08fb347b7cf16661111a06871eb2ac5133390d59c546bbd9d0fbd3d8b5902071",
+    "repo:tests/test_v5_acceptance.py": "17269137211dea1669f2781cf3e554865fed1545b2b63a14e1de7d8312f43162",
+    "verification/evidence/FB-10.md": "41cee66e066b19818f76b7c1c1e5ce3adf59a316e8a8e260897031839f52b1e5"
+  },
+  "job": {
+    "ac": [
+      "AC-09"
+    ],
+    "check": "python3 -m pytest -q tests/test_atlas_coordinator.py tests/test_v51_parallel_roster.py tests/test_v5_acceptance.py",
+    "id": "FB-10",
+    "needs": {},
+    "outputs": [
+      "repo:tests/test_atlas_coordinator.py",
+      "repo:tests/test_v51_parallel_roster.py",
+      "repo:tests/test_v5_acceptance.py"
+    ],
+    "owner": "Forge",
+    "title": "Align roster tests with committed role settings"
+  },
+  "prerequisites": {}
+}

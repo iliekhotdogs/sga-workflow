@@ -1,0 +1,13 @@
+- **Round:** `2 of 2`
+- **Candidate:** `2d91ea85b282042273157a71be8541b8b808de0f`
+- **Verdict:** `ESCALATE_CIRCUIT_BREAKER`
+
+## Checks
+
+- CHK-01: PASS — The full suite passed on the frozen checkout with 235 passed in 295.40s. The rerun used `python3 -m pytest -q tests` with cache and bytecode writes disabled. The count agrees with `verification/evidence/FISHBONE-OUTCOME.md`.
+- CHK-02: FAIL — The regression tests reject extra paths in attributed worker commits and confirm that receipts hash the repaired evidence. The shared and already-merged isolated paths read mutable checkout files when they validate the handoff (`bin/atlas_wave.py:1135`, `bin/atlas_wave.py:1176`). In both fixtures the worker committed `Result: FAIL` and an unstaged local edit changed it to `PASS`. Atlas closed both jobs. Validate the worker's committed evidence before recording repairs or closing the job.
+- CHK-03: FAIL — The normal approval path checks the frozen SHA, review round, retired hashes, and owner vote. The reviewer-availability `skip` path supplies a synthetic `APPROVED` to the gate check (`bin/atlas:1714`, `bin/atlas:1741`). With Owner checks and no Gauge verdict, answering yes returned `delivered` with `approval: null`. A separate fixture replaced a Gauge report within the recorded completion second before first collection, and `atlas approval` accepted the edited verdict (`bin/atlas_wave.py:603–608`). Bind the verdict to the report bytes at settlement and require the same dual approval for delivery.
+- CHK-04: PASS — The targeted vendor tests confirmed board-based reviewer reservation, live fallback past the recorded author vendor, and one availability gate after the configured candidates were exhausted. Google author coverage excludes both Gemini and Antigravity. See `tests/test_wf_cli.py` and `verification/evidence/FB-08.md`.
+- CHK-05: FAIL — The freeze regression passed for untracked runtime files and generated `STATE.md`, and a deliverable edit still blocks. With a tracked report under another project's `qa/attempts/` as the only changed file, both `fishbone finish` and `review` returned 2. The attempt-path exclusion applies only to the untracked scan (`bin/atlas:1199–1201`), while C4 names every project's attempt directory.
+- CHK-06: FAIL — `FINAL_DELIVERABLE/before-after.md` has 28 lines, eight fix rows, and the recorded test count. Its C2, C3, and C7 claims disagree with the observed evidence substitution, same-second report replacement, and owner-only delivery. The statement that all round-one gaps are fixed also needs correction.
+- CHK-07: PASS — The committed delta from `0a9c5e6` changes no web page, browser UI source, or UI asset. The Browser check was triggered by wording in the brief.

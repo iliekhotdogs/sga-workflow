@@ -189,7 +189,8 @@ if verb == "send":
 if verb == "inbox":
     limit = int(flag("--limit", "100"))
     messages = [m for m in state.get("inbox", []) if m.get("run_id") == flag("--run")]
-    respond({"messages": list(reversed(messages))[:limit]})
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    respond({"messages": [{"created_at": now, **m} for m in list(reversed(messages))[:limit]]})
 if verb == "task-create":
     task = f"task_gate_{len(state['tasks']) + 1}"
     state["tasks"][task] = {"title": flag("--task-title"), "spec": flag("--spec"), "run": state.get("bound"),
@@ -214,7 +215,7 @@ def handoff_text(job, outputs):
 
 def git(directory, *args):
     return subprocess.run(["git", "-C", str(directory), *args], check=True, capture_output=True,
-                          text=True).stdout.strip()
+                          text=True, encoding="utf-8").stdout.strip()
 
 
 class Rig:

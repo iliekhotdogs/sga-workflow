@@ -1,0 +1,29 @@
+{
+  "attempt": "ctx_4cbee6678aa2",
+  "criteria": {
+    "AC-09": "AC-09: The full test suite passes on feat/workflow-fixes and a one-page before/after impact summary exists."
+  },
+  "files": {
+    "handoffs/HANDOFF-FB-09.md": "3dbd0ba0956de997d28909bc72628f31d45f934fd837a307da74201540a9c049",
+    "repo:tests/test_pr3_review.py": "c5d96d1e5b464809a2dcee559983493e2227811a13ada8f0ca55213e5d7f0d3c",
+    "repo:tests/test_v6_remediation.py": "1209a538e13415b52ca7fc540439582569c947cc66baa93864bbf36392b5114b",
+    "repo:tests/test_v6_wave.py": "5b426fbfe4b2b4fd846313a8820568ce04300ecdb58d1fccad18365b23c3700c",
+    "verification/evidence/FB-09.md": "f9234f25a3e79add47da347e73f385adb7ffc018b66721c2b884baf709e15e38"
+  },
+  "job": {
+    "ac": [
+      "AC-09"
+    ],
+    "check": "python3 -m pytest -q tests/test_pr3_review.py tests/test_v6_wave.py tests/test_v6_remediation.py",
+    "id": "FB-09",
+    "needs": {},
+    "outputs": [
+      "repo:tests/test_pr3_review.py",
+      "repo:tests/test_v6_wave.py",
+      "repo:tests/test_v6_remediation.py"
+    ],
+    "owner": "Forge",
+    "title": "Align vendor-review tests with committed role settings"
+  },
+  "prerequisites": {}
+}

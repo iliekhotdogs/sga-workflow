@@ -1,0 +1,26 @@
+{
+  "criteria": {
+    "AC-08": "AC-08: C8: RULES.md has R-15 with all three clauses (change the firm only after the same failure on 2 real jobs; at most 1 change per week; each fix job names the 2 failures it answers) and documents the Owner-check syntax, evidence and dual approval in R-10."
+  },
+  "files": {
+    "handoffs/HANDOFF-FB-04.md": "9a7bc65448ab04d12ea0dce00880f2dea3f1946039bfce10597d9a1024ab0679",
+    "repo:RULES.md": "14549ed97990adb2d4a2f4dbb153eeb7351fbcfe18976ba2e071e92800cdb3cb",
+    "repo:tests/test_wf_rules.py": "ca6ea41639a469de06a588f2cdfa1383c921d31ce5608a58b2e95e75c383f67d",
+    "verification/evidence/FB-04.md": "8aab67e14dc6a24277a1f8453c3566500224fcd8d645cbe8e4868f339690024b"
+  },
+  "job": {
+    "ac": [
+      "AC-08"
+    ],
+    "check": "python3 -m pytest -q tests/test_wf_rules.py",
+    "id": "FB-04",
+    "needs": {},
+    "outputs": [
+      "repo:RULES.md",
+      "repo:tests/test_wf_rules.py"
+    ],
+    "owner": "Atlas",
+    "title": "R-15 freeze rule text"
+  },
+  "prerequisites": {}
+}

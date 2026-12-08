@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fakebin import write_fake_script
+from test_pr3_review import pin_roles
 
 KIT_ROOT = Path(__file__).resolve().parent.parent
 ATLAS = [sys.executable, str(KIT_ROOT / "bin" / "atlas")]
@@ -132,6 +133,7 @@ def fill_handoff(job, outputs):
 
 class TestV6Wave(unittest.TestCase):
     def setUp(self):
+        pin_roles(self, sys.modules[__name__])
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
         subprocess.run(["git", "init", "-q", str(root)], check=True)
@@ -395,12 +397,14 @@ class TestV6Wave(unittest.TestCase):
         )
         self.assertEqual(self.calls(), [])
 
-    def test_atlas_worker_defaults_to_codex(self):
+    def test_atlas_worker_defaults_to_opus_medium(self):
         result = self.atlas("run", "Coordinate this job", "--workspace", str(self.repo),
                             "--worktree", f"path:{self.repo}", "--mode", "worker")
         self.assertEqual(result.returncode, 0, result.stderr)
         worker, = self.calls()
-        self.assertEqual(worker[worker.index("--agent") + 1], "codex")
+        self.assertEqual(worker[worker.index("--agent") + 1], "claude")
+        self.assertEqual(worker[worker.index("--model") + 1], "claude-opus-5-5")
+        self.assertEqual(worker[worker.index("--effort") + 1], "medium")
 
     def test_wave_gauge_review_of_gemini_override_uses_codex(self):
         board_path = self.project / "FISHBONE.json"

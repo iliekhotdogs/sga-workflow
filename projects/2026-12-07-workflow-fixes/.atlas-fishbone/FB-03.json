@@ -1,0 +1,39 @@
+{
+  "attempt": "ctx_70cd6f8be1f2",
+  "criteria": {
+    "AC-04": "AC-04: C5: review_fallback [codex, claude, gemini] in models.json; both plan_vendors and the live review launch (cmd_review after a not_started reviewer) skip vendors shared with any actual author and launch the next eligible vendor; only exhaustion opens the availability gate, once.",
+    "AC-06": "AC-06: C4: finish and review ignore other projects' .atlas/, .atlas-fishbone/ and qa/attempts/ in the same repo, while edits to candidate files still block the freeze."
+  },
+  "files": {
+    "handoffs/HANDOFF-FB-03.md": "9f09b947d0e4047c6d0503b934e37c647d6eba7ae91824f9c771610cf2a8d851",
+    "repo:bin/atlas": "e4e1c299fe146fd7480b668352dec54b9f4ab49e8358cfc64210ea8810ae057b",
+    "repo:tests/test_wf_cli.py": "6b9a9d85d1d45bc7fda2919d9b735c4e18479b49768bf4653dba63d8398dd41d",
+    "verification/evidence/FB-03.md": "67fc35116471a8ed31d75213d36090c116482350a81aa1d3061d24b4bdf90063"
+  },
+  "job": {
+    "ac": [
+      "AC-04",
+      "AC-06"
+    ],
+    "check": "python3 -m pytest -q tests/test_wf_cli.py",
+    "id": "FB-03",
+    "needs": {
+      "FB-01": "Use the merged integration hook and retry lineage.",
+      "FB-02": "Wire atlas_state into cmd_resume.",
+      "FB-06": "Use atlas_owner_check in review and approval.",
+      "FB-08": "Use atlas_vendors in cmd_review."
+    },
+    "outputs": [
+      "repo:bin/atlas",
+      "repo:tests/test_wf_cli.py"
+    ],
+    "owner": "Forge",
+    "title": "CLI wiring for review, approval, finish, resume"
+  },
+  "prerequisites": {
+    "FB-01": "981dfb35ccfda359596aad9cd7dea52a273df8d4fee88ee992246d784360c9c3",
+    "FB-02": "c3a8b8e6eb7c2c3b93e4f07753e06ea5e9df2e149ff8b3a105c37f3531fad1d8",
+    "FB-06": "df206a722f0955c7dd704e3841c88b0b3775e83b173dfb48c0fd41aa872d357b",
+    "FB-08": "7e43215add9e7acecc3878273b07de6bedd797ec566650bf8173f9375c847068"
+  }
+}

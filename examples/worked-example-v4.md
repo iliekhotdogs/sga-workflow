@@ -1,4 +1,4 @@
-# Worked Example — Orca Consulting Firm v4 (End-to-End Lifecycle)
+# Worked Example — SGA Workflow v4 (End-to-End Lifecycle)
 
 This example traces one project (`projects/2026-12-02-idea-scorer/`) through all core v4 capabilities: Small vs Big routing, document-aware grilling + Execution Summary, verifiable slices with handoff gating, replayable verification + Gauge Spec/Quality review, enforceable approval + CI gate, idempotent resume, and durable intake.
 
