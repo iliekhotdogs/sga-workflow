@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -u
+cd "$(dirname "$0")"
+# Fast gate (<60s): lint + quick test files. The full suite (~10 min, 2 known-flaky files) runs in CI.
+python bin/atlas bots lint || exit 1
+python -m unittest discover -s tests -p 'test_fishbone*.py' && python -m unittest discover -s tests -p 'test_json_config.py' && python -m unittest discover -s tests -p 'test_plan_guards.py' && python -m unittest discover -s tests -p 'test_pr0_plan_review.py' && python -m unittest discover -s tests -p 'test_v4_regressions.py' && python -m unittest discover -s tests -p 'test_v5_acceptance.py' && python -m unittest discover -s tests -p 'test_v51_parallel_roster.py' || exit 1
