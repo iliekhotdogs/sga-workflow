@@ -1,2 +1,5 @@
 # Preserve exact byte digests in release-evidence across platforms (no CRLF conversion on Windows).
 release-evidence/** -text
+*.sh text eol=lf
+verify text eol=lf
+.claude/** text eol=lf
